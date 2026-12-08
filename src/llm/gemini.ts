@@ -1,11 +1,27 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { normalise, type Llm, type LlmEvent, type LlmRequest } from './types.ts';
 
-export function geminiLlm(apiKey: string, model: string): Llm {
+/** `models` is a comma-separated list: if the first is rate-limited (free tier) before it says anything, try the next. */
+export function geminiLlm(apiKey: string, models: string): Llm {
   const ai = new GoogleGenAI({ apiKey });
+  const list = models.split(',').map((m) => m.trim()).filter(Boolean);
   return {
-    name: `gemini:${model}`,
+    name: `gemini:${list.join('>')}`,
     async *stream(req: LlmRequest): AsyncIterable<LlmEvent> {
+      for (let i = 0; i < list.length; i++) {
+        let said = false;
+        try {
+          for await (const ev of once(list[i], req)) { said = true; yield ev; }
+          return;
+        } catch (e) {
+          const limited = /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|overloaded/i.test(String((e as Error)?.message ?? e));
+          if (said || !limited || i === list.length - 1 || req.signal?.aborted) throw e;
+        }
+      }
+    },
+  };
+
+  async function* once(model: string, req: LlmRequest): AsyncIterable<LlmEvent> {
       const res = await ai.models.generateContentStream({
         model,
         contents: normalise(req.turns).map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.text }] })),
@@ -36,6 +52,5 @@ export function geminiLlm(apiKey: string, model: string): Llm {
           if (part.functionCall?.name) yield { type: 'tool', call: { name: part.functionCall.name, args: (part.functionCall.args ?? {}) as Record<string, string> } };
         }
       }
-    },
-  };
+  }
 }

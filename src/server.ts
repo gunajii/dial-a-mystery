@@ -119,7 +119,7 @@ export function makeApp(o: AppOpts) {
 }
 
 function llmFromEnv(): Llm {
-  return geminiLlm(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-2.5-flash');
+  return geminiLlm(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-2.5-flash,gemini-2.5-flash-lite');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

@@ -17,7 +17,7 @@ const opt = (f: string) => { const i = args.indexOf(f); return i >= 0 ? args[i +
 const llm = flag('--fake')
   ? fakeLlm()
     : process.env.GEMINI_API_KEY
-      ? geminiLlm(process.env.GEMINI_API_KEY, process.env.LLM_MODEL ?? 'gemini-2.5-flash')
+      ? geminiLlm(process.env.GEMINI_API_KEY, process.env.LLM_MODEL ?? 'gemini-2.5-flash,gemini-2.5-flash-lite')
       : fakeLlm();
 
 const kase = caseFor(new Date(), opt('--case'));
