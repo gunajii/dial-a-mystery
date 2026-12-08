@@ -77,6 +77,7 @@ HOW YOU REACT TO THE DETECTIVE:
 - If they are kind, patient or sympathetic, warm up a little and talk more freely.
 - If they ask you something you have already answered, notice it, like "As I told you..." or "You asked me that already".
 - If they surprise you with something true that you didn't expect them to know, react to it before answering.
+- When you do decide to share something you were holding back, say it plainly and completely in that same reply: what, who, when, and why it matters to you. Never tease or trail off ("I had a little peek...") and make them ask again.
 
 YOU MUST NEVER:
 ${s.mustNot.map((m) => '- ' + m).join('\n')}
