@@ -41,8 +41,17 @@ export interface SessionOpts {
   onVerdict?: (v: Verdict, callSid: string, from?: string) => void;
   /** Hard stop for one call, to protect the phone credit. */
   maxCallMs?: number;
+  /** Say a short in-character filler if the model hasn't started after this long (0 = never). */
+  fillerMs?: number;
   log?: (...a: unknown[]) => void;
 }
+
+const DESK_FILLERS = ['Right...', 'Hmm, let me see...', 'Now then...'];
+const WORDS = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+const TRANSFER = /\b(put me through|through to|speak to|speak with|talk to|talk with|connect me|get me|let me (speak|talk)|call|ring|phone|try)\b/;
+const BACK_TO_DESK = /\b(back to (the )?(sergeant|desk|station|pike)|put me back|take me back|(the )?sergeant|pike)\b/;
+const GOODBYE = /\b(goodbye|bye|that'?s all|that is all|no more questions|that'?s everything|i'?m done|hang up)\b/;
+const ARREST = /\b(make an arrest|i know who did it|i know who it was|ready to (name|accuse|make)|name the (culprit|thief))\b/;
 
 const BACK_AT_DESK = ["Pike here. Who's next, detective?", "Back with me. Who do you want next?", "Pike again. Where to now?"];
 
@@ -119,7 +128,37 @@ export class CallSession {
   private turns(k: string) { let t = this.hist.get(k); if (!t) this.hist.set(k, (t = [])); return t; }
   private heard(s: Suspect) { let t = this.overheard.get(s.id); if (!t) this.overheard.set(s.id, (t = [])); return t; }
 
+  /** Moves the caller asks for in plain words are handled here, before the model: it is faster
+   *  (no model round trip) and never forgets to actually transfer the call. */
+  private mentioned(text: string, except?: Suspect) {
+    const w = WORDS(text);
+    return this.kase.suspects.find((s) => s !== except && [s.name.replace(/^the /i, ''), s.short, ...s.aka.filter((a) => !/^(\d|one|two|three|four)$/i.test(a))]
+      .some((n) => w.includes(` ${n.toLowerCase().replace(/^the /, '')} `)));
+  }
+
+  private route(text: string): (() => Promise<void> | void) | null {
+    const w = WORDS(text);
+    if (ARREST.test(w) || (this.mode === 'desk' && /\b(accuse|arrest)\b/.test(w))) return () => this.startAccusation();
+    if (this.mode === 'desk') {
+      const s = this.mentioned(text);
+      if (s && (TRANSFER.test(w) || w.trim().split(' ').length <= 4)) return () => this.connect(s.id);
+      return null;
+    }
+    if (this.mode === 'suspect' && this.current) {
+      const cur = this.current;
+      const other = this.mentioned(text, cur);
+      const bye = () => { const g = cur.goodbye ?? 'Goodbye, detective.'; this.turns(cur.id).push({ role: 'assistant', text: g }); this.heard(cur).push(`${cur.name}: ${g}`); this.say(g); };
+      if (other && TRANSFER.test(w)) return () => { bye(); return this.connect(other.id, true); };
+      if (BACK_TO_DESK.test(w) && (TRANSFER.test(w) || /\b(back|return)\b/.test(w))) return () => { bye(); return this.toDesk(); };
+      if (GOODBYE.test(w) && w.trim().split(' ').length <= 8) return () => { bye(); return this.toDesk(); };
+    }
+    return null;
+  }
+
   private async onSpeech(text: string) {
+    const move = this.route(text);
+    if (move && this.mode === 'suspect' && this.current) this.heard(this.current).push(`Detective: ${text}`);
+    if (move) { this.turns(this.key()).push({ role: 'user', text }); return move(); }
     this.turns(this.key()).push({ role: 'user', text });
     if (this.mode === 'suspect' && this.current) this.heard(this.current).push(`Detective: ${text}`);
     const wantsHint = this.mode === 'desk' && /\b(hint|help|stuck|clue|idea)\b/i.test(text);
@@ -175,6 +214,14 @@ export class CallSession {
     const filter = new SpeechFilter();
     let spoken = '';
     let call: ToolCall | null = null;
+    // If the model is slow to start, say something in character so the line isn't dead.
+    const fillers = this.mode === 'suspect' && this.current?.fillers?.length ? this.current.fillers : DESK_FILLERS;
+    let filled = '';
+    const fillTimer = this.o.fillerMs ? setTimeout(() => {
+      if (spoken || ac.signal.aborted) return;
+      filled = fillers[Math.floor(Math.random() * fillers.length)];
+      this.o.send({ type: 'text', token: filled + ' ', last: false });
+    }, this.o.fillerMs) : null;
     try {
       for await (const ev of this.o.llm.stream({ ...req, turns: this.turns(k), signal: ac.signal, maxTokens: 220 })) {
         if (ac.signal.aborted) break;
@@ -185,13 +232,17 @@ export class CallSession {
       }
     } catch (e) {
       if (!ac.signal.aborted) {
+        if (fillTimer) clearTimeout(fillTimer);
         this.o.log('llm error', e);
         this.say(spoken ? '' : 'Sorry, the line crackled. Say that again?');
         return;
       }
+    } finally {
+      if (fillTimer) clearTimeout(fillTimer);
     }
     if (ac.signal.aborted) return;
-    spoken = spoken.replace(/\s+/g, ' ').trim();
+    spoken = (filled ? filled + ' ' : '') + spoken.replace(/\s+/g, ' ').trim();
+    spoken = spoken.trim();
     this.o.send({ type: 'text', token: '', last: true });
     if (spoken) {
       this.turns(k).push({ role: 'assistant', text: spoken });

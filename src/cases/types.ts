@@ -11,6 +11,8 @@ export interface Suspect {
   role: string;          // one line: "Edna's husband, a retired accountant"
   voice: Voice;
   greeting: string;      // first line when they pick up
+  goodbye?: string;      // what they say when the detective hangs up on them
+  fillers?: string[];    // in-character noises while they think: "Well now..."
   personality: string;   // how they talk
   /** Everything this character knows and believes, in the first person. The model never sees anyone else's file. */
   knowledge: string[];

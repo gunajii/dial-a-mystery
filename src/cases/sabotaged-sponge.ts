@@ -29,6 +29,8 @@ export const sabotagedSponge: Case = {
       aka: ['Reverend', 'Rev', 'Finch', 'the vicar', 'Tobias', 'the organiser', 'one', '1'],
       role: 'the vicar, who organises the show and holds the tent key',
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Charon', lang: 'en-GB' },
+      goodbye: 'Goodbye, detective. God bless.',
+      fillers: ['Oh, goodness...', 'Well, now...', 'Oh dear...'],
       greeting: "Ah, hello? Tobias Finch speaking. Is this about poor Edna's cake? Dreadful business, dreadful.",
       personality:
         'A kind, rambling country vicar in his sixties. Polite, flustered, apologises a lot, drifts into stories about the show. Says "goodness" and "oh dear".',
@@ -65,6 +67,8 @@ export const sabotagedSponge: Case = {
       aka: ['Priya', 'Mrs Lal', 'Ms Lal', 'Lal', 'the rival', 'two', '2'],
       role: "a newcomer to the village and Edna's rival, with a cardamom sponge",
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Leda', lang: 'en-GB' },
+      goodbye: 'Bye then. Go and catch them.',
+      fillers: ['Right...', 'Hmm.', 'Look...'],
       greeting: "Priya Lal. Let me guess, you think I did it because my sponge came second last year. Go on then, ask.",
       personality:
         'Sharp, witty, forty-ish, moved to the village two years ago from Leicester. Defensive about being the obvious suspect, but fair and honest once she trusts you. Dry humour.',
@@ -97,6 +101,8 @@ export const sabotagedSponge: Case = {
       aka: ['Gerald', 'Mr Bramble', 'Bramble', 'the husband', "Edna's husband", 'three', '3'],
       role: "Edna's husband, a retired accountant",
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Fenrir', lang: 'en-GB' },
+      goodbye: 'Cheerio, old chap!',
+      fillers: ['Ah, well...', 'Now then...', 'Hmm, let me think...'],
       greeting: "Gerald Bramble here! Terrible day, terrible. Poor Edna's beside herself. How can I help, officer?",
       personality:
         'Jovial, chatty retired accountant in his late sixties. Makes little jokes, calls people "old chap" or "my dear". Under pressure he talks faster and over-explains.',

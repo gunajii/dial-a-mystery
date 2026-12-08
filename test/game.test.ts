@@ -242,3 +242,59 @@ test('the web page gets today\'s case without spoilers', async () => {
     assert.match(await (await fetch(`http://127.0.0.1:${port}/`)).text(), /Dial-a-Mystery/);
   } finally { server.close(); }
 });
+
+test('plain-words routing: transfers, goodbyes and arrests skip the model', async () => {
+  let calls = 0;
+  const counting = { name: 'count', async *stream() { calls++; yield { type: 'text' as const, text: 'Mm.' }; } };
+  const { s, said } = session({ llm: counting });
+  await s.handle({ type: 'prompt', voicePrompt: 'Gerald, please', last: true });
+  assert.equal(s.current?.id, 'gerald');
+  await s.handle({ type: 'prompt', voicePrompt: 'Did you see Priya at lunch?', last: true });
+  assert.equal(s.current?.id, 'gerald', 'mentioning someone is not a transfer');
+  assert.equal(calls, 1);
+  await s.handle({ type: 'prompt', voicePrompt: 'Okay, can you put me through to Priya Lal?', last: true });
+  assert.equal(s.current?.id, 'priya');
+  assert.match(said(), /Cheerio, old chap!/);
+  await s.handle({ type: 'prompt', voicePrompt: 'Thanks, bye.', last: true });
+  assert.equal(s.mode, 'desk');
+  await s.handle({ type: 'prompt', voicePrompt: 'Talk to the vicar', last: true });
+  assert.equal(s.current?.id, 'finch');
+  await s.handle({ type: 'prompt', voicePrompt: 'Take me back to the sergeant', last: true });
+  assert.equal(s.mode, 'desk');
+  await s.handle({ type: 'prompt', voicePrompt: 'I know who did it', last: true });
+  assert.equal(s.mode, 'accuse');
+  assert.equal(calls, 1, 'none of those moves needed the model');
+});
+
+test('hedging: a slow first request is overtaken by a second', async () => {
+  const { hedged } = await import('../src/llm/hedge.ts');
+  let n = 0;
+  const slowThenFast = {
+    name: 'jitter',
+    async *stream(req: { signal?: AbortSignal }) {
+      const me = ++n;
+      await new Promise((r) => setTimeout(r, me === 1 ? 400 : 10));
+      if (req.signal?.aborted) return;
+      yield { type: 'text' as const, text: `attempt ${me}` };
+    },
+  };
+  const t0 = Date.now();
+  let text = '';
+  for await (const ev of hedged(slowThenFast, 50).stream({ system: '', turns: [] })) if (ev.type === 'text') text += ev.text;
+  assert.equal(text, 'attempt 2');
+  assert.ok(Date.now() - t0 < 300, 'did not wait for the slow one');
+  n = 0;
+  const fast = { name: 'fast', async *stream() { n++; yield { type: 'text' as const, text: 'quick' }; } };
+  for await (const _ of hedged(fast, 50).stream({ system: '', turns: [] })) { /* drain */ }
+  assert.equal(n, 1, 'no second request when the first is quick');
+});
+
+test('a filler covers a slow model', async () => {
+  const slow = { name: 'slow', async *stream() { await new Promise((r) => setTimeout(r, 120)); yield { type: 'text' as const, text: 'I was at the beer tent.' }; } };
+  const { s, said } = session({ llm: slow, fillerMs: 30 });
+  await s.handle({ type: 'dtmf', digit: '3' });
+  await s.handle({ type: 'prompt', voicePrompt: 'Where were you?', last: true });
+  assert.match(said(), /(Ah, well|Now then|Hmm, let me think)\.\.\. I was at the beer tent\./);
+  const t = s.hist.get('gerald')!;
+  assert.match(t[t.length - 1].text, /^(Ah, well|Now then|Hmm, let me think)\.\.\. I was at the beer tent\.$/);
+});

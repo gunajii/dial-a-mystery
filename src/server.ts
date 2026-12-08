@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { caseFor } from './cases/index.ts';
 import { geminiRest } from './llm/gemini-rest.ts';
+import { hedged } from './llm/hedge.ts';
 import type { Llm } from './llm/types.ts';
 import { CallSession, type Incoming, type Verdict } from './session.ts';
 import { Limiter, voiceToken } from './token.ts';
@@ -138,6 +139,7 @@ export function makeApp(o: AppOpts) {
             send: (m) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); },
             onVerdict: (v, sid) => saveVerdict(v, sid),
             maxCallMs: limits.maxCallMinutes * 60000,
+            fillerMs: 1500,
             log,
           });
           sessions.add(session);
@@ -156,7 +158,7 @@ export function makeApp(o: AppOpts) {
 }
 
 function llmFromEnv(): Llm {
-  return geminiRest(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite');
+  return hedged(geminiRest(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'), Number(process.env.HEDGE_MS ?? 1200));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

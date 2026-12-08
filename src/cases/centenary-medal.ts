@@ -30,6 +30,8 @@ export const centenaryMedal: Case = {
       aka: ['Peggy', 'Mrs Thorne', 'Miss Thorne', 'Margaret', 'Thorne', 'the secretary', 'one', '1'],
       role: 'the club secretary, who holds one of the two keys',
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Aoede', lang: 'en-GB' },
+      goodbye: 'Good evening, detective.',
+      fillers: ['Well...', 'Now, let me be precise...', 'Hmm.'],
       greeting: 'Margaret Thorne. Peggy, everyone calls me. Is this about the medal? Forty years I\'ve been secretary, and nothing like this has ever happened.',
       personality: 'Brisk, precise, seventy-two, a retired headmistress. Proud of the club and of her own reliability. Slightly prim, but warm underneath. Corrects people.',
       knowledge: [
@@ -58,6 +60,8 @@ export const centenaryMedal: Case = {
       aka: ['Danny', 'Daniel', 'Okafor', 'Mr Okafor', 'the coach', 'two', '2'],
       role: 'the club\'s young rowing coach',
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Puck', lang: 'en-GB' },
+      goodbye: 'Cheers. Bye.',
+      fillers: ['Look...', 'Honestly...', 'Er...'],
       greeting: 'Yeah, Danny speaking. Look, I know how it looks, me coming back soaked. But I didn\'t touch that medal.',
       personality: 'Twenty-eight, Londoner, energetic and blunt. Nervous and a bit defensive tonight, talks fast, says "look" and "honestly".',
       knowledge: [
@@ -86,6 +90,8 @@ export const centenaryMedal: Case = {
       aka: ['Rupert', 'Sir Rupert', 'Vane', 'the president', 'three', '3'],
       role: 'the club president, from an old local family',
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Orus', lang: 'en-GB' },
+      goodbye: 'Good night. Don\'t call again.',
+      fillers: ['My dear fellow...', 'Hmph.', 'Well...'],
       greeting: 'Vane here. Sir Rupert Vane. I gather you\'re the detective on this ghastly medal business. Well, go on, I haven\'t got all night.',
       personality: 'Sixty-five, pompous, plummy upper-class English, impatient and condescending, says "my dear fellow" and "frightfully". When cornered he blusters and gets angry, then deflated.',
       knowledge: [
