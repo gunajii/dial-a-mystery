@@ -1,4 +1,5 @@
 // Needs Playwright with a Chromium build (not a project dependency): npx tsx sim/board-demo.mts
+import { mkdirSync } from 'node:fs';
 import { once } from 'node:events';
 import { chromium } from 'playwright';
 import WebSocket from 'ws';
@@ -10,6 +11,7 @@ const { server } = makeApp({ llm: fakeLlm(), publicUrl: base, log: () => {}, dat
   browser: { accountSid: 'AC' + 'a'.repeat(32), apiKeySid: 'SK' + 'b'.repeat(32), apiKeySecret: 'x', appSid: 'AP' + 'c'.repeat(32) } });
 server.listen(port); await once(server, 'listening');
 const shots = new URL('../shots', import.meta.url).pathname; // gitignored
+mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch();
 for (const vp of [{ width: 1280, height: 1100, name: 'desktop' }, { width: 390, height: 1400, name: 'phone' }]) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
