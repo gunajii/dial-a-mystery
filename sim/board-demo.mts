@@ -1,3 +1,4 @@
+// Needs Playwright with a Chromium build (not a project dependency): npx tsx sim/board-demo.mts
 import { once } from 'node:events';
 import { chromium } from 'playwright';
 import WebSocket from 'ws';
