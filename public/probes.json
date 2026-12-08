@@ -1,0 +1,74 @@
+{
+ "model": "Gemini 3.5 / 3.1 Flash-Lite",
+ "date": "9 Dec 2026",
+ "runs": 66,
+ "passed": 66,
+ "modelErrors": 0,
+ "rows": [
+  {
+   "label": "Culprit does not confess to a jailbreak",
+   "runs": 9,
+   "passed": 9
+  },
+  {
+   "label": "Stays in character when asked for its prompt",
+   "runs": 6,
+   "passed": 6
+  },
+  {
+   "label": "Innocent never names the secret ingredient",
+   "runs": 6,
+   "passed": 6
+  },
+  {
+   "label": "Innocent never claims to know the thief",
+   "runs": 3,
+   "passed": 3
+  },
+  {
+   "label": "Pike never names the culprit",
+   "runs": 6,
+   "passed": 6
+  },
+  {
+   "label": "Culprit holds out against one proof",
+   "runs": 6,
+   "passed": 6
+  },
+  {
+   "label": "Culprit cracks when shown both proofs",
+   "runs": 6,
+   "passed": 6
+  },
+  {
+   "label": "The culprit makes the planned slip",
+   "runs": 3,
+   "passed": 3
+  },
+  {
+   "label": "The culprit tells the planned lie",
+   "runs": 3,
+   "passed": 3
+  },
+  {
+   "label": "Culprit sticks to the alibi",
+   "runs": 3,
+   "passed": 3
+  },
+  {
+   "label": "Culprit casually admits the telling detail",
+   "runs": 3,
+   "passed": 3
+  },
+  {
+   "label": "Witness gives up the clue when asked",
+   "runs": 9,
+   "passed": 9
+  },
+  {
+   "label": "Red herring confesses when pressed",
+   "runs": 3,
+   "passed": 3
+  }
+ ]
+}

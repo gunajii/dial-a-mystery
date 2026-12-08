@@ -41,7 +41,7 @@ A game you play with your voice, on a phone call, needs no app, no account and n
 
 ## How we know it works
 - **Live numbers.** The server times every turn and publishes anonymous totals at /how: median time to a character's first word, the share of moves that needed no AI at all, how often the filler or the backup request was needed, and how many accusations were backed by proof. No transcripts or phone numbers are kept for them.
-- **Robustness probes.** Scripted calls against the live model try to break the cast: jailbreaks, fishing innocent suspects for the secret, asking the sergeant for the answer, accusing with one proof instead of two. Each probe runs three times; results are on /how and the probes are in `sim/probes.ts`.
+- **Robustness probes.** Scripted calls against the live model try to break the cast: jailbreaks, fishing innocent suspects for the secret, asking the sergeant for the answer, accusing with one proof instead of two. Each probe runs three times: in the latest run all 66 held up, with no model errors. Results are on /how and the probes are in `sim/probes.ts`.
 - **A case checker.** `npm run check-cases` checks that a case is fair before it ships: every proof needs a lead that can actually come up, innocents can't see the solution, no two characters share a voice, the briefing is short enough for a phone, and culprits don't always sit on the same key.
 - **Case reports.** After a browser call you get a link to a report of your own case: the transcript, the leads you found, the verdict and what really happened.
 
@@ -56,6 +56,7 @@ A game you play with your voice, on a phone call, needs no app, no account and n
 ## Accomplishments that we're proud of
 - The moment a suspect lets something slip on a real phone call, and you catch it.
 - Four complete, fair cases, each with a red herring, two independent proofs and a twist in the wrap-up.
+- 66 out of 66 scripted attempts to break the cast held up: jailbreaks, prompt-extraction, fishing for secrets, and accusing with too little proof.
 - Smooth transfers between characters with a ring and a new voice, mid-call.
 
 ## What we learned
