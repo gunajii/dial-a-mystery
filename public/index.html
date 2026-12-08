@@ -189,6 +189,7 @@ async function load() {
   if (today.phone) $('phone').innerHTML = `or dial <a href="tel:${today.phone.replace(/[^+\d]/g, '')}">${today.phone}</a>`;
   if (today.browserCalls) $('call').disabled = false;
   else $('call').style.display = 'none';
+  if (!today.browserCalls && !today.phone) setStatus('The station lines open soon. Check back shortly, detective.');
   if (today.played) $('stats').textContent = `${today.played} detective${today.played === 1 ? '' : 's'} took today's case. ${today.solved} cracked it with proof.`;
   buildPad();
 }
