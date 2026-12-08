@@ -1,0 +1,17 @@
+// A detective who solves case 1. Run: npm run sim -- --script sim/solve-case1.txt
+Put me through to the Reverend.
+Where were you between twelve and half past one?
+Are you sure? You have the only key. Be honest with me.
+Did you notice anything odd in the tent?
+Thanks Reverend, that's all. Can you put me through to Priya?
+Where were you at lunchtime?
+Did you see anyone near the cake tent on your way to the dog show?
+Thank you, goodbye.
+#3
+Where were you over lunch?
+What do you think happened to Edna's cake?
+How did you know it was salt? Nobody told you that.
+Priya saw you behind the cake tent at five to one with a paper bag.
+Bye.
+I'm ready to make an arrest.
+Gerald Bramble. He mentioned salt when only the police knew, and Priya saw him behind the tent with a chip van bag, so his beer tent alibi is a lie.

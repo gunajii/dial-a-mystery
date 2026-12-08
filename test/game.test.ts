@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import twilio from 'twilio';
+import WebSocket from 'ws';
+import { CASES, caseFor } from '../src/cases/index.ts';
+import { fakeLlm } from '../src/llm/fake.ts';
+import { deskPrompt, suspectPrompt } from '../src/prompts.ts';
+import { makeApp } from '../src/server.ts';
+import { CallSession, SpeechFilter, type Outgoing } from '../src/session.ts';
+import { answerTwiml, twilioSignature, validSignature } from '../src/twilio.ts';
+
+const kase = CASES[0];
+
+function session(extra: Partial<ConstructorParameters<typeof CallSession>[0]> = {}) {
+  const out: Outgoing[] = [];
+  const timers: (() => void)[] = [];
+  let t = 0;
+  const s = new CallSession({ kase, llm: fakeLlm(), baseUrl: 'https://x.test', send: (m) => out.push(m), now: () => t, setTimer: (fn) => timers.push(fn), ...extra });
+  const said = () => out.filter((m) => m.type === 'text').map((m) => (m as { token: string }).token).join('');
+  return { s, out, timers, said, advance: (ms: number) => { t += ms; } };
+}
+
+test('every case is internally consistent', () => {
+  for (const c of CASES) {
+    const ids = c.suspects.map((s) => s.id);
+    assert.ok(ids.includes(c.solution.culprit), `${c.id}: culprit is a suspect`);
+    assert.equal(new Set(ids).size, ids.length, `${c.id}: unique suspect ids`);
+    assert.ok(c.solution.proofs.length >= 2, `${c.id}: at least two ways to prove it`);
+    assert.ok(c.briefing.length < 700, `${c.id}: briefing short enough for a phone`);
+    for (const p of c.solution.proofs) assert.ok(p.keywords.length, `${c.id}: proof ${p.id} has keywords`);
+  }
+});
+
+test('innocent suspects never see the secret or the solution', () => {
+  for (const c of CASES) {
+    for (const s of c.suspects) {
+      const p = suspectPrompt(c, s, { timesCalled: 1 }).toLowerCase();
+      assert.ok(!p.includes(c.solution.reveal.toLowerCase().slice(0, 40)), 'no reveal text in suspect prompt');
+      assert.ok(!p.includes(c.solution.motive.toLowerCase().slice(0, 40)) || s.id === c.solution.culprit, 'motive only for the culprit');
+      for (const other of c.suspects.filter((x) => x.id !== s.id)) {
+        for (const k of other.knowledge) assert.ok(!p.includes(k.toLowerCase()), `${s.id} must not see ${other.id}'s knowledge`);
+      }
+    }
+  }
+  // the specific secret in case 1: only the police and the culprit know it was salt
+  for (const s of kase.suspects.filter((x) => x.id !== 'gerald')) assert.ok(!/salt/i.test(suspectPrompt(kase, s, { timesCalled: 1 })), `${s.id} must not see "salt"`);
+  const desk = deskPrompt(kase, { overheard: [], hintsGiven: 0, minutes: 1 });
+  assert.ok(!desk.includes(kase.solution.reveal.slice(0, 40)) && !desk.includes(kase.solution.motive.slice(0, 40)), 'the sergeant does not know the answer');
+});
+
+test('a full solved call: connect, the slip, the sighting, the accusation', async () => {
+  const { s, out, timers, said, advance } = session();
+  await s.handle({ type: 'setup', callSid: 'CA1', from: '+15550100' });
+  await s.handle({ type: 'prompt', voicePrompt: 'Put me through to Gerald please', last: true });
+  assert.equal(s.mode, 'suspect');
+  assert.equal(s.current?.id, 'gerald');
+  assert.ok(out.some((m) => m.type === 'play' && m.source.endsWith('/audio/ring.mp3')), 'rings');
+  assert.ok(out.some((m) => m.type === 'language' && m.voice === kase.suspects[2].voice.voice), 'switches to Gerald\'s voice');
+  assert.match(said(), /Gerald Bramble here/);
+
+  await s.handle({ type: 'prompt', voicePrompt: 'What do you think happened to the cake?', last: true });
+  assert.match(said(), /salt/);
+  await s.handle({ type: 'prompt', voicePrompt: "That's all, bye", last: true });
+  assert.equal(s.mode, 'desk');
+  assert.ok(out.some((m) => m.type === 'language' && m.voice === kase.sergeant.voice.voice), 'back to the sergeant\'s voice');
+
+  await s.handle({ type: 'dtmf', digit: '2' });
+  assert.equal(s.current?.id, 'priya');
+  await s.handle({ type: 'prompt', voicePrompt: 'Did you see anyone near the tent?', last: true });
+  assert.match(said(), /Gerald behind the cake tent/);
+  await s.handle({ type: 'prompt', voicePrompt: 'Thanks, bye', last: true });
+
+  advance(5 * 60000);
+  await s.handle({ type: 'prompt', voicePrompt: 'I want to make an arrest', last: true });
+  assert.equal(s.mode, 'accuse');
+  await s.handle({ type: 'prompt', voicePrompt: 'Gerald Bramble. He mentioned salt and Priya saw him with a bag', last: true });
+  assert.equal(s.mode, 'verdict');
+  assert.deepEqual({ correct: s.verdict?.correct, stars: s.verdict?.stars }, { correct: true, stars: 3 });
+  assert.deepEqual(s.verdict?.proofs.sort(), ['salt', 'seen']);
+  assert.match(said(), /Case closed!/);
+  assert.match(said(), /cruise to Italy/);
+  timers.forEach((f) => f());
+  assert.equal(out[out.length - 1].type, 'end');
+});
+
+test('keypad: 1-3 call suspects, 0 returns to the desk, 9 accuses, * repeats', async () => {
+  const { s, said } = session();
+  await s.handle({ type: 'dtmf', digit: '1' });
+  assert.equal(s.current?.id, 'finch');
+  await s.handle({ type: 'dtmf', digit: '0' });
+  assert.equal(s.mode, 'desk');
+  const before = said().length;
+  await s.handle({ type: 'dtmf', digit: '*' });
+  assert.ok(said().length > before);
+  await s.handle({ type: 'dtmf', digit: '9' });
+  assert.equal(s.mode, 'accuse');
+  await s.handle({ type: 'prompt', voicePrompt: 'Never mind, keep investigating', last: true });
+  assert.equal(s.mode, 'desk');
+});
+
+test('a wrong accusation loses the case and tells the truth; a hunch gets one star', async () => {
+  const a = session();
+  await a.s.handle({ type: 'dtmf', digit: '9' });
+  await a.s.handle({ type: 'prompt', voicePrompt: 'It was Priya, she is the rival', last: true });
+  assert.equal(a.s.verdict?.correct, false);
+  assert.match(a.said(), /afraid not/);
+  const b = session();
+  await b.s.handle({ type: 'dtmf', digit: '9' });
+  await b.s.handle({ type: 'prompt', voicePrompt: 'Gerald, just a feeling', last: true });
+  assert.deepEqual({ c: b.s.verdict?.correct, stars: b.s.verdict?.stars }, { c: true, stars: 1 });
+  assert.match(b.said(), /hunch/);
+});
+
+test('interruptions keep only what the caller heard', async () => {
+  const { s } = session();
+  await s.handle({ type: 'dtmf', digit: '3' });
+  s.handle({ type: 'interrupt', utteranceUntilInterrupt: 'Gerald Bramble here!' });
+  const t = s.hist.get('gerald')!;
+  assert.equal(t[t.length - 1].text, 'Gerald Bramble here! (cut off)');
+});
+
+test('speech filter drops stage directions and markdown', () => {
+  const f = new SpeechFilter();
+  assert.equal(f.push('*sighs* Well, ') + f.push('**really** I was\nthere'), ' Well, really I was there');
+});
+
+test('Twilio signatures match the official library', () => {
+  const url = 'https://mycompany.com/myapp.php?foo=1&bar=2';
+  const params = { CallSid: 'CA1234567890ABCDE', Caller: '+12349013030', Digits: '1234', From: '+12349013030', To: '+18005551212' };
+  const official = twilio.getExpectedTwilioSignature('12345', url, params);
+  assert.equal(twilioSignature('12345', url, params), official);
+  assert.equal(twilioSignature('secret', 'wss://h.test/relay'), twilio.getExpectedTwilioSignature('secret', 'wss://h.test/relay', {}));
+  assert.ok(validSignature('12345', official, url, params));
+  assert.ok(!validSignature('12345', 'nope', url, params));
+});
+
+test('answer TwiML hands the call to Conversation Relay with the briefing', () => {
+  const x = answerTwiml(kase, { wsUrl: 'wss://h.test/relay', actionUrl: 'https://h.test/after' });
+  assert.match(x, /<ConversationRelay url="wss:\/\/h.test\/relay"/);
+  assert.match(x, /dtmfDetection="true"/);
+  assert.match(x, /<Parameter name="caseId" value="sabotaged-sponge"/);
+  assert.ok(!x.includes('Gerald Bramble slipped'), 'no solution in TwiML');
+});
+
+test('today\'s case changes daily and can be overridden', () => {
+  assert.equal(caseFor(new Date('2026-12-08T12:00:00Z')).id, CASES[0].id);
+  assert.equal(caseFor(new Date(), '1').id, CASES[0].id);
+});
+
+test('server: signed requests only, and a call over a real websocket', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'dam-'));
+  const { server } = makeApp({ llm: fakeLlm(), publicUrl: 'http://127.0.0.1:0', authToken: 'secret', dataDir, log: () => {} });
+  server.listen(0);
+  await once(server, 'listening');
+  const port = (server.address() as { port: number }).port;
+  const base = `http://127.0.0.1:${port}`;
+  // the app signs against its public URL; use the real port for both
+  server.close();
+  const app = makeApp({ llm: fakeLlm(), publicUrl: base, authToken: 'secret', dataDir, log: () => {} });
+  app.server.listen(port);
+  await once(app.server, 'listening');
+  try {
+    const params = { CallSid: 'CA9', From: '+15550100' };
+    const body = new URLSearchParams(params).toString();
+    const bad = await fetch(base + '/voice', { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    assert.equal(bad.status, 403);
+    const ok = await fetch(base + '/voice', { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-twilio-signature': twilioSignature('secret', base + '/voice', params) } });
+    assert.equal(ok.status, 200);
+    assert.match(await ok.text(), /ConversationRelay/);
+
+    const wsUrl = base.replace('http', 'ws') + '/relay';
+    const ws = new WebSocket(wsUrl, { headers: { 'x-twilio-signature': twilioSignature('secret', wsUrl) } });
+    const got: Outgoing[] = [];
+    ws.on('message', (d) => got.push(JSON.parse(String(d))));
+    await once(ws, 'open');
+    const until = async (pred: () => boolean) => { for (let i = 0; i < 100 && !pred(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(pred()); };
+    ws.send(JSON.stringify({ type: 'setup', callSid: 'CA9', from: '+15550100', customParameters: { caseId: 'sabotaged-sponge' } }));
+    ws.send(JSON.stringify({ type: 'dtmf', digit: '9' }));
+    await until(() => got.some((m) => m.type === 'text' && /Who did it/.test(m.token)));
+    ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'Gerald, he said salt', last: true }));
+    await until(() => got.some((m) => m.type === 'text' && /Case closed/.test(m.token)));
+    ws.close();
+    const v = JSON.parse(readFileSync(join(dataDir, 'verdicts.jsonl'), 'utf8').trim());
+    assert.equal(v.correct, true);
+    const unsigned = new WebSocket(wsUrl);
+    const [err] = await once(unsigned, 'error');
+    assert.match(String(err), /403/);
+  } finally {
+    app.server.close();
+  }
+});

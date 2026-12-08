@@ -1,0 +1,302 @@
+import type { Case, Suspect, Voice } from './cases/types.ts';
+import { complete, type Llm, type ToolCall, type Turn } from './llm/types.ts';
+import { accusePrompt, accuseTools, deskPrompt, deskTools, judgePrompt, suspectPrompt, suspectTools } from './prompts.ts';
+
+export type Outgoing =
+  | { type: 'text'; token: string; last: boolean; interruptible?: boolean }
+  | { type: 'play'; source: string; loop?: number; interruptible?: boolean }
+  | { type: 'language'; ttsLanguage: string; ttsProvider: string; voice: string }
+  | { type: 'end'; handoffData?: string };
+
+export type Incoming =
+  | { type: 'setup'; callSid: string; from?: string; to?: string; customParameters?: Record<string, string> }
+  | { type: 'prompt'; voicePrompt: string; last?: boolean; lang?: string }
+  | { type: 'interrupt'; utteranceUntilInterrupt?: string; durationUntilInterruptMs?: number }
+  | { type: 'dtmf'; digit: string }
+  | { type: 'error'; description: string }
+  | { type: 'info'; [k: string]: unknown };
+
+export type Verdict = {
+  caseId: string;
+  accused: string;
+  correct: boolean;
+  proofs: string[];
+  motive: boolean;
+  minutes: number;
+  calls: number;
+  stars: number;
+};
+
+type Mode = 'desk' | 'suspect' | 'accuse' | 'verdict' | 'ended';
+
+export interface SessionOpts {
+  kase: Case;
+  llm: Llm;
+  send: (m: Outgoing) => void;
+  baseUrl: string; // for audio files
+  now?: () => number;
+  /** Speech-length estimate before the call is ended after the verdict (ms per character). */
+  msPerChar?: number;
+  setTimer?: (fn: () => void, ms: number) => void;
+  onVerdict?: (v: Verdict, callSid: string, from?: string) => void;
+  log?: (...a: unknown[]) => void;
+}
+
+const BACK_AT_DESK = ["Pike here. Who's next, detective?", "Back with me. Who do you want next?", "Pike again. Where to now?"];
+
+/** Strips markdown, asterisk stage directions and line breaks from streamed text before it is spoken. */
+export class SpeechFilter {
+  private inStar = false;
+  push(chunk: string) {
+    let out = '';
+    for (const ch of chunk) {
+      if (ch === '*') { this.inStar = !this.inStar; continue; }
+      if (this.inStar) continue;
+      if (ch === '#' || ch === '_' || ch === '`') continue;
+      out += ch === '\n' ? ' ' : ch;
+    }
+    return out;
+  }
+}
+
+export class CallSession {
+  mode: Mode = 'desk';
+  current: Suspect | null = null;
+  callSid = '';
+  from?: string;
+  readonly hist = new Map<string, Turn[]>();
+  readonly overheard = new Map<string, string[]>();
+  readonly timesCalled = new Map<string, number>();
+  hintsGiven = 0;
+  verdict: Verdict | null = null;
+  private ac: AbortController | null = null;
+  private lastLine = '';
+  private startedAt: number;
+  private queue: Promise<void> = Promise.resolve();
+  readonly o: Required<Pick<SessionOpts, 'now' | 'msPerChar' | 'setTimer' | 'log'>> & SessionOpts;
+
+  constructor(opts: SessionOpts) {
+    this.o = { now: Date.now, msPerChar: 65, setTimer: (fn, ms) => void setTimeout(fn, ms).unref(), log: () => {}, ...opts };
+    this.startedAt = this.o.now();
+    this.turns('desk').push({ role: 'assistant', text: this.o.kase.briefing });
+    this.lastLine = this.o.kase.briefing;
+  }
+
+  get kase() { return this.o.kase; }
+
+  /** Feed one Conversation Relay message. Work is serialised so turns never overlap. */
+  handle(msg: Incoming) {
+    if (msg.type === 'interrupt') return this.onInterrupt(msg.utteranceUntilInterrupt ?? '');
+    if (msg.type === 'prompt' || msg.type === 'dtmf') this.ac?.abort(); // the caller moved on: stop talking
+    this.queue = this.queue.then(() => this.dispatch(msg)).catch((e) => this.o.log('session error', e));
+    return this.queue;
+  }
+
+  idle() { return this.queue; }
+
+  private async dispatch(msg: Incoming) {
+    if (this.mode === 'ended' || this.mode === 'verdict') return;
+    switch (msg.type) {
+      case 'setup':
+        this.callSid = msg.callSid; this.from = msg.from;
+        return;
+      case 'prompt':
+        if (msg.last === false || !msg.voicePrompt?.trim()) return;
+        return this.onSpeech(msg.voicePrompt.trim());
+      case 'dtmf':
+        return this.onDigit(msg.digit);
+      case 'error':
+        this.o.log('relay error', msg.description);
+        return;
+    }
+  }
+
+  // ---------- input ----------
+  private key() { return this.mode === 'suspect' && this.current ? this.current.id : this.mode === 'accuse' ? 'accuse' : 'desk'; }
+  private turns(k: string) { let t = this.hist.get(k); if (!t) this.hist.set(k, (t = [])); return t; }
+  private heard(s: Suspect) { let t = this.overheard.get(s.id); if (!t) this.overheard.set(s.id, (t = [])); return t; }
+
+  private async onSpeech(text: string) {
+    this.turns(this.key()).push({ role: 'user', text });
+    if (this.mode === 'suspect' && this.current) this.heard(this.current).push(`Detective: ${text}`);
+    const wantsHint = this.mode === 'desk' && /\b(hint|help|stuck|clue|idea)\b/i.test(text);
+    await this.reply();
+    if (wantsHint) this.hintsGiven = Math.min(this.hintsGiven + 1, this.kase.hints.length);
+  }
+
+  private async onDigit(d: string) {
+    const n = Number(d);
+    if (d === '0') return this.mode === 'desk' ? this.say(BACK_AT_DESK[0]) : this.toDesk();
+    if (d === '9') return this.startAccusation();
+    if (d === '*') return this.say(this.lastLine);
+    if (n >= 1 && n <= this.kase.suspects.length) return this.connect(this.kase.suspects[n - 1].id);
+  }
+
+  private onInterrupt(utterance: string) {
+    this.ac?.abort();
+    // Keep only what the caller actually heard, so the model knows it was cut off.
+    const t = this.turns(this.key());
+    const last = t[t.length - 1];
+    if (last?.role === 'assistant' && utterance.trim()) last.text = utterance.trim() + ' (cut off)';
+  }
+
+  // ---------- output ----------
+  private say(text: string) {
+    this.o.send({ type: 'text', token: text, last: true });
+    this.lastLine = text;
+  }
+
+  private setVoice(v: Voice) {
+    this.o.send({ type: 'language', ttsLanguage: v.lang ?? 'en-GB', ttsProvider: v.provider, voice: v.voice });
+  }
+
+  private minutes() { return Math.max(1, Math.round((this.o.now() - this.startedAt) / 60000)); }
+
+  /** Stream a reply from the model for the current mode, speak it, then carry out any tool call. */
+  private async reply() {
+    const k = this.key();
+    const req = this.mode === 'suspect' && this.current
+      ? { system: suspectPrompt(this.kase, this.current, { timesCalled: this.timesCalled.get(this.current.id) ?? 1 }), tools: suspectTools(this.kase) }
+      : this.mode === 'accuse'
+        ? { system: accusePrompt(this.kase), tools: accuseTools(this.kase) }
+        : {
+            system: deskPrompt(this.kase, {
+              overheard: this.kase.suspects.filter((s) => this.overheard.has(s.id)).map((s) => ({ who: s.name, lines: this.heard(s) })),
+              hintsGiven: this.hintsGiven,
+              minutes: this.minutes(),
+            }),
+            tools: deskTools(this.kase),
+          };
+    const ac = new AbortController();
+    this.ac = ac;
+    const filter = new SpeechFilter();
+    let spoken = '';
+    let call: ToolCall | null = null;
+    try {
+      for await (const ev of this.o.llm.stream({ ...req, turns: this.turns(k), signal: ac.signal, maxTokens: 220 })) {
+        if (ac.signal.aborted) break;
+        if (ev.type === 'text') {
+          const t = filter.push(ev.text);
+          if (t) { this.o.send({ type: 'text', token: t, last: false }); spoken += t; }
+        } else if (!call) call = ev.call;
+      }
+    } catch (e) {
+      if (!ac.signal.aborted) {
+        this.o.log('llm error', e);
+        this.say(spoken ? '' : 'Sorry, the line crackled. Say that again?');
+        return;
+      }
+    }
+    if (ac.signal.aborted) return;
+    spoken = spoken.replace(/\s+/g, ' ').trim();
+    this.o.send({ type: 'text', token: '', last: true });
+    if (spoken) {
+      this.turns(k).push({ role: 'assistant', text: spoken });
+      this.lastLine = spoken;
+      if (this.mode === 'suspect' && this.current) this.heard(this.current).push(`${this.current.name}: ${spoken}`);
+    }
+    if (call) await this.runTool(call, !!spoken);
+  }
+
+  private async runTool(call: ToolCall, alreadySpoke: boolean) {
+    const a = call.args ?? {};
+    if (call.name === 'connect') return this.connect(String(a.suspect), alreadySpoke);
+    if (call.name === 'accuse') return this.startAccusation();
+    if (call.name === 'end_call') return String(a.next) === 'desk' || !a.next ? this.toDesk() : this.connect(String(a.next), true);
+    if (call.name === 'charge') {
+      if (String(a.suspect) === 'cancel') {
+        this.mode = 'desk'; this.say('Fair enough. Keep digging, detective. Who do you want to talk to?');
+        return;
+      }
+      return this.charge(String(a.suspect), String(a.reasoning ?? ''));
+    }
+  }
+
+  // ---------- moves ----------
+  findSuspect(idOrName: string) {
+    const q = idOrName.toLowerCase().trim();
+    return this.kase.suspects.find((s) => s.id === q || s.name.toLowerCase() === q || s.aka.some((x) => x.toLowerCase() === q));
+  }
+
+  private async connect(id: string, alreadySpoke = false) {
+    const s = this.findSuspect(id);
+    if (!s) return this.say("I don't have anyone by that name on this case. Try the keypad: " + this.kase.suspects.map((x, i) => `${i + 1} for ${x.name}`).join(', ') + '.');
+    if (this.mode === 'desk' && !alreadySpoke) this.say(`Putting you through to ${s.name}.`);
+    else if (this.mode === 'suspect' && this.current) this.heard(this.current).push('(The call ended.)');
+    this.mode = 'suspect';
+    this.current = s;
+    const n = (this.timesCalled.get(s.id) ?? 0) + 1;
+    this.timesCalled.set(s.id, n);
+    this.o.send({ type: 'play', source: `${this.o.baseUrl}/audio/ring.mp3`, interruptible: false });
+    this.setVoice(s.voice);
+    const greet = n === 1 ? s.greeting : `${s.short} again. What else can I tell you, detective?`;
+    const t = this.turns(s.id);
+    t.push({ role: 'user', text: n === 1 ? '(Your phone rings. You answer.)' : '(Your phone rings again. It is the same detective.)' });
+    t.push({ role: 'assistant', text: greet });
+    this.heard(s).push(`${s.name}: ${greet}`);
+    this.say(greet);
+  }
+
+  private async toDesk() {
+    if (this.current) this.heard(this.current).push('(The call ended.)');
+    this.mode = 'desk';
+    this.current = null;
+    this.setVoice(this.kase.sergeant.voice);
+    const line = BACK_AT_DESK[Math.floor(this.o.now() / 1000) % BACK_AT_DESK.length];
+    this.turns('desk').push({ role: 'user', text: '(The detective is back on the line with you after a call.)' }, { role: 'assistant', text: line });
+    this.say(line);
+  }
+
+  private async startAccusation() {
+    if (this.mode === 'suspect') this.setVoice(this.kase.sergeant.voice);
+    if (this.current) this.heard(this.current).push('(The call ended.)');
+    this.mode = 'accuse';
+    this.current = null;
+    const line = 'Right then, detective. Who did it, and what gave them away?';
+    this.turns('accuse').push({ role: 'user', text: '(The detective says they are ready to name the culprit.)' }, { role: 'assistant', text: line });
+    this.say(line);
+  }
+
+  private async judge(reasoning: string) {
+    const valid = new Set(this.kase.solution.proofs.map((p) => p.id));
+    const lower = reasoning.toLowerCase();
+    const byWords = this.kase.solution.proofs.filter((p) => p.keywords.some((k) => lower.includes(k))).map((p) => p.id);
+    try {
+      const { text } = await complete(this.o.llm, { system: 'You return JSON only.', turns: [{ role: 'user', text: judgePrompt(this.kase, reasoning) }], json: true, maxTokens: 120 });
+      const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+      const proofs = new Set<string>([...((j.proofs ?? []) as string[]).filter((p) => valid.has(p)), ...byWords]);
+      return { proofs: [...proofs], motive: !!j.motive };
+    } catch (e) {
+      this.o.log('judge failed, using keywords', e);
+      return { proofs: byWords, motive: false };
+    }
+  }
+
+  private async charge(accused: string, reasoning: string) {
+    const s = this.findSuspect(accused);
+    if (!s) return this.say("Which one? Say their name, or press their number.");
+    this.mode = 'verdict';
+    const correct = s.id === this.kase.solution.culprit;
+    const { proofs, motive } = correct ? await this.judge(reasoning) : { proofs: [], motive: false };
+    const minutes = this.minutes();
+    const calls = [...this.timesCalled.values()].reduce((a, b) => a + b, 0);
+    const stars = !correct ? 0 : !proofs.length ? 1 : minutes <= 8 ? 3 : 2;
+    this.verdict = { caseId: this.kase.id, accused: s.id, correct, proofs, motive, minutes, calls, stars };
+    const who = s.name.replace(/^the /, 'The ');
+    const head = !correct
+      ? `${who}? I'm afraid not, detective. Here's what really happened.`
+      : !proofs.length
+        ? `${who}. You've got the right person, but a hunch won't stand up in court. Here's what we found.`
+        : `${who}. Case closed!`;
+    const tail = correct
+      ? `That's ${stars} star${stars === 1 ? '' : 's'}, in ${minutes} minute${minutes === 1 ? '' : 's'} and ${calls} call${calls === 1 ? '' : 's'}. A new case opens tomorrow. Goodbye, detective.`
+      : 'Better luck tomorrow, detective. A new case opens at midnight. Goodbye.';
+    const speech = `${head} ${this.kase.solution.reveal} ${tail}`;
+    this.say(speech);
+    this.o.onVerdict?.(this.verdict, this.callSid, this.from);
+    this.o.setTimer(() => {
+      this.mode = 'ended';
+      this.o.send({ type: 'end', handoffData: JSON.stringify(this.verdict) });
+    }, speech.length * this.o.msPerChar + 1500);
+  }
+}
