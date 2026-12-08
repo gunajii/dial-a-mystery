@@ -16,6 +16,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "tsx": "^4.23.15",
     "ws": "^8.23.1"
   },
   "devDependencies": {
