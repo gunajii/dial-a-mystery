@@ -9,7 +9,7 @@ Fill in before submitting: `PHONE NUMBER`, `VIDEO LINK`.
 ---
 
 **Call it:** `PHONE NUMBER` · **or play in your browser:** https://dial-a-mystery.onrender.com
-**Code:** https://github.com/gunajii/dial-a-mystery (MIT)
+**Code:** https://github.com/gunajii/dial-a-mystery (MIT) · **How it works, with live numbers:** https://dial-a-mystery.onrender.com/how
 
 ## Inspiration
 The best detective stories are mostly conversations: a nervous vicar, a husband who knows one detail too many, a witness who only remembers when you ask the right question. A phone call is the most natural way to have those conversations, and voice AI finally makes the people on the other end real. So instead of an assistant that books things, we built a small cast of characters you can ring, one new case a day.
@@ -26,6 +26,9 @@ The best detective stories are mostly conversations: a nervous vicar, a husband 
 - **A live case board in the browser.** Call from the web page and you see who's on the line, live captions, and a "new lead" card the moment a suspect lets something slip. At the end you get a spoiler-free result to share, Wordle style.
 - **A different case each day.** Four cases so far, rotating at midnight UTC, with more on the way: a sabotaged cake at a village show, a medal stolen at a rowing club's centenary dinner, a brooch taken on an overnight sleeper train, and a Stradivarius that vanished from a music college while its thief was "practising scales".
 
+## Who it's for
+A game you play with your voice, on a phone call, needs no app, no account and no screen. Any phone works, even a landline or an old handset, and every action has a keypad shortcut. That opens a new kind of game to people who usually get left out of them: players who are blind or have low vision, older players who are at home on the phone, and anyone without a smartphone or a data plan. For everyone else it's a five-minute daily ritual, like a crossword you talk to. Calling from the web page adds live captions and a case board for anyone who wants to read along.
+
 ## How we built it
 - **Twilio Conversation Relay** handles speech recognition (Deepgram), text-to-speech (Google Chirp 3 HD voices), barge-in and keypad presses. Every call opens by saying the cast is AI. Our Node server answers the call with TwiML and speaks Conversation Relay's WebSocket protocol: `prompt`, `interrupt` and `dtmf` in; streamed `text` tokens, `play` and `language` out.
 - **One call, many voices.** To "put you through", the server plays a British double ring with `play`, switches the TTS voice mid-call with a `language` message, and hands the conversation to a different character, all without dropping the call.
@@ -36,7 +39,14 @@ The best detective stories are mostly conversations: a nervous vicar, a husband 
 - **Secure by default.** Every webhook and the WebSocket upgrade are checked against Twilio's request signature.
 - **Tests.** 24 automated tests, including whole calls over a real WebSocket against the real server code, the routing, the live board, Twilio signatures and access tokens (checked against Twilio's own library). A browser harness plays full cases against the real model.
 
+## How we know it works
+- **Live numbers.** The server times every turn and publishes anonymous totals at /how: median time to a character's first word, the share of moves that needed no AI at all, how often the filler or the backup request was needed, and how many accusations were backed by proof. No transcripts or phone numbers are kept for them.
+- **Robustness probes.** Scripted calls against the live model try to break the cast: jailbreaks, fishing innocent suspects for the secret, asking the sergeant for the answer, accusing with one proof instead of two. Each probe runs three times; results are on /how and the probes are in `sim/probes.ts`.
+- **A case checker.** `npm run check-cases` checks that a case is fair before it ships: every proof needs a lead that can actually come up, innocents can't see the solution, no two characters share a voice, the briefing is short enough for a phone, and culprits don't always sit on the same key.
+- **Case reports.** After a browser call you get a link to a report of your own case: the transcript, the leads you found, the verdict and what really happened.
+
 ## Challenges we ran into
+- **Free-tier rate limits.** The free tier allows 15 requests a minute per model, and our own test calls hit the limit, so the caller heard "sorry, the line crackled". Requests now spread across three models, each with its own quota, and a model that is over its limit rests for exactly as long as Google asks, while the backup request always goes to a different model.
 - **Latency on a free model tier.** Response times swung between under one and six seconds. Hedged requests and in-character fillers keep the conversation flowing, and routing simple moves in code removed the model from the slowest turns entirely.
 - **Characters that forget to hang up.** Early on, a suspect would say "goodbye" but not actually transfer the call, so the next question went to the wrong person. Recognising transfers in code fixed it for good.
 - **Players who guess instead of investigate.** In testing, naming the culprit with a clue from the briefing scored full marks without a single call. Now a proof only counts if its evidence actually came up on that call, and the culprit isn't always suspect number three.
