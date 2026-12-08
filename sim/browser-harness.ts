@@ -2,6 +2,7 @@
  *  from a machine that can reach the Gemini API. window.DAM.start(caseId) then await DAM.say(text). */
 import { CASES, caseFor } from '../src/cases/index.ts';
 import { geminiRest } from '../src/llm/gemini-rest.ts';
+import { hedged } from '../src/llm/hedge.ts';
 import { CallSession, type Outgoing } from '../src/session.ts';
 
 type Line = { t: number; who: string; text: string; ms?: number };
@@ -39,8 +40,8 @@ g.DAM = {
     speaker = 'PIKE';
     lines = [];
     t0 = Date.now();
-    const llm = geminiRest(g.K, g.DAM_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite');
-    session = new CallSession({ kase, llm, send: out, baseUrl: 'https://example.test', msPerChar: 0, log: (...a) => lines.push({ t: Date.now() - t0, who: '!', text: a.map(String).join(' ') }) });
+    const llm = hedged(geminiRest(g.K, g.DAM_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'), 1200);
+    session = new CallSession({ kase, llm, send: out, baseUrl: 'https://example.test', msPerChar: 0, fillerMs: 1500, log: (...a) => lines.push({ t: Date.now() - t0, who: '!', text: a.map(String).join(' ') }) });
     session.handle({ type: 'setup', callSid: 'HARNESS' });
     return { case: kase.title, model: llm.name };
   },
