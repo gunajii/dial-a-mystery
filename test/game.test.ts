@@ -294,7 +294,19 @@ test('a filler covers a slow model', async () => {
   const { s, said } = session({ llm: slow, fillerMs: 30 });
   await s.handle({ type: 'dtmf', digit: '3' });
   await s.handle({ type: 'prompt', voicePrompt: 'Where were you?', last: true });
-  assert.match(said(), /(Ah, well|Now then|Hmm, let me think)\.\.\. I was at the beer tent\./);
+  assert.match(said(), /(Hmm|Well|Er|Ah)\.\.\. I was at the beer tent\./);
   const t = s.hist.get('gerald')!;
-  assert.match(t[t.length - 1].text, /^(Ah, well|Now then|Hmm, let me think)\.\.\. I was at the beer tent\.$/);
+  assert.match(t[t.length - 1].text, /^(Hmm|Well|Er|Ah)\.\.\. I was at the beer tent\.$/);
+});
+
+test('a filler is not repeated when the model opens with the same word', async () => {
+  const slow = { name: 'slow', async *stream() { await new Promise((r) => setTimeout(r, 80)); yield { type: 'text' as const, text: 'Well, ' }; yield { type: 'text' as const, text: 'I was in the beer tent.' }; } };
+  const { s, said } = session({ llm: slow, fillerMs: 20 });
+  s.kase.suspects[2].fillers = ['Well...'];
+  try {
+    await s.handle({ type: 'dtmf', digit: '3' });
+    await s.handle({ type: 'prompt', voicePrompt: 'Where were you?', last: true });
+    assert.match(said(), /Well\.\.\. I was in the beer tent\./);
+    assert.doesNotMatch(said(), /Well\.\.\. Well/);
+  } finally { s.kase.suspects[2].fillers = ['Hmm...', 'Well...', 'Er...', 'Ah...']; }
 });

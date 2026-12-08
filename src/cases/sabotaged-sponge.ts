@@ -30,7 +30,7 @@ export const sabotagedSponge: Case = {
       role: 'the vicar, who organises the show and holds the tent key',
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Charon', lang: 'en-GB' },
       goodbye: 'Goodbye, detective. God bless.',
-      fillers: ['Oh, goodness...', 'Well, now...', 'Oh dear...'],
+      fillers: ['Hmm...', 'Well...', 'Er...', 'Ah...'],
       greeting: "Ah, hello? Tobias Finch speaking. Is this about poor Edna's cake? Dreadful business, dreadful.",
       personality:
         'A kind, rambling country vicar in his sixties. Polite, flustered, apologises a lot, drifts into stories about the show. Says "goodness" and "oh dear".',
@@ -68,7 +68,7 @@ export const sabotagedSponge: Case = {
       role: "a newcomer to the village and Edna's rival, with a cardamom sponge",
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Leda', lang: 'en-GB' },
       goodbye: 'Bye then. Go and catch them.',
-      fillers: ['Right...', 'Hmm.', 'Look...'],
+      fillers: ['Hmm...', 'Well...', 'Er...', 'Ah...'],
       greeting: "Priya Lal. Let me guess, you think I did it because my sponge came second last year. Go on then, ask.",
       personality:
         'Sharp, witty, forty-ish, moved to the village two years ago from Leicester. Defensive about being the obvious suspect, but fair and honest once she trusts you. Dry humour.',
@@ -102,7 +102,7 @@ export const sabotagedSponge: Case = {
       role: "Edna's husband, a retired accountant",
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Fenrir', lang: 'en-GB' },
       goodbye: 'Cheerio, old chap!',
-      fillers: ['Ah, well...', 'Now then...', 'Hmm, let me think...'],
+      fillers: ['Hmm...', 'Well...', 'Er...', 'Ah...'],
       greeting: "Gerald Bramble here! Terrible day, terrible. Poor Edna's beside herself. How can I help, officer?",
       personality:
         'Jovial, chatty retired accountant in his late sixties. Makes little jokes, calls people "old chap" or "my dear". Under pressure he talks faster and over-explains.',
@@ -141,7 +141,7 @@ export const sabotagedSponge: Case = {
     proofs: [
       { id: 'salt', summary: 'Gerald mentioned salt, though only the police knew the cake was ruined with salt.', keywords: ['salt'] },
       { id: 'seen', summary: 'Priya saw Gerald coming away from the back of the cake tent around 12:55 with a chip-van paper bag, which breaks his beer-tent alibi.', keywords: ['saw him', 'seen', 'paper bag', 'behind the tent', 'beer tent', 'alibi', 'lied'] },
-      { id: 'flap', summary: 'The back flap was unlaced (the Reverend saw it at 12:40), so someone got in without the key; Gerald was seen at the back of the tent.', keywords: ['flap', 'back of the tent', 'back door'] },
+      { id: 'flap', summary: 'The back flap was unlaced (the Reverend saw it at 12:40), so someone got in without the key; Gerald was seen at the back of the tent.', keywords: ['flap', 'unlaced'] },
     ],
     motive: "A thirteenth win would make Edna the show's Patron for life, and Gerald had secretly booked their anniversary cruise for next summer.",
     reveal:

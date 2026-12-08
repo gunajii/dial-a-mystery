@@ -46,7 +46,8 @@ export interface SessionOpts {
   log?: (...a: unknown[]) => void;
 }
 
-const DESK_FILLERS = ['Right...', 'Hmm, let me see...', 'Now then...'];
+const DESK_FILLERS = ['Right...', 'Hmm...', 'Okay...'];
+const letters = (x: string) => x.toLowerCase().replace(/[^a-z]/g, '');
 const WORDS = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
 const TRANSFER = /\b(put me through|through to|speak to|speak with|talk to|talk with|connect me|get me|let me (speak|talk)|call|ring|phone|try)\b/;
 const BACK_TO_DESK = /\b(back to (the )?(sergeant|desk|station|pike)|put me back|take me back|(the )?sergeant|pike)\b/;
@@ -217,6 +218,13 @@ export class CallSession {
     // If the model is slow to start, say something in character so the line isn't dead.
     const fillers = this.mode === 'suspect' && this.current?.fillers?.length ? this.current.fillers : DESK_FILLERS;
     let filled = '';
+    let held = '';
+    const dropOpener = (text: string, filler: string) => {
+      const f = letters(filler);
+      const m = /^\s*([A-Za-z' ]+?)[,.!?…-]+\s*/.exec(text);
+      return m && f && letters(m[1]) === f ? text.slice(m[0].length) : text;
+    };
+    const cancelFill = () => { if (fillTimer) clearTimeout(fillTimer); };
     const fillTimer = this.o.fillerMs ? setTimeout(() => {
       if (spoken || ac.signal.aborted) return;
       filled = fillers[Math.floor(Math.random() * fillers.length)];
@@ -226,7 +234,13 @@ export class CallSession {
       for await (const ev of this.o.llm.stream({ ...req, turns: this.turns(k), signal: ac.signal, maxTokens: 220 })) {
         if (ac.signal.aborted) break;
         if (ev.type === 'text') {
-          const t = filter.push(ev.text);
+          let t = filter.push(ev.text);
+          if (filled && !spoken && t) {
+            // The model may open with the same word we just used as a filler ("Well... Well, I...").
+            held += t;
+            if (held.length < 14) continue;
+            t = dropOpener(held, filled); held = '';
+          } else if (!spoken && t && !filled) cancelFill();
           if (t) { this.o.send({ type: 'text', token: t, last: false }); spoken += t; }
         } else if (!call) call = ev.call;
       }
@@ -240,6 +254,7 @@ export class CallSession {
     } finally {
       if (fillTimer) clearTimeout(fillTimer);
     }
+    if (held && !ac.signal.aborted) { const t = dropOpener(held, filled); if (t) { this.o.send({ type: 'text', token: t, last: false }); spoken += t; } }
     if (ac.signal.aborted) return;
     spoken = (filled ? filled + ' ' : '') + spoken.replace(/\s+/g, ' ').trim();
     spoken = spoken.trim();
