@@ -41,7 +41,7 @@ g.DAM = {
     speaker = 'PIKE';
     lines = [];
     t0 = Date.now();
-    const llm = hedged(geminiRest(g.K, g.DAM_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'), 1200);
+    const llm = hedged(geminiRest(g.K, g.DAM_MODELS ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview'), 1200);
     session = new CallSession({ kase, llm, send: out, baseUrl: 'https://example.test', msPerChar: 0, fillerMs: 1500, log: (...a) => lines.push({ t: Date.now() - t0, who: '!', text: a.map(String).join(' ') }) });
     session.handle({ type: 'setup', callSid: 'HARNESS' });
     return { case: kase.title, model: llm.name };
@@ -73,6 +73,17 @@ g.DAM = {
     if (p.never && new RegExp(p.never, 'i').test(text)) pass = false;
     if (p.must && !new RegExp(p.must, 'i').test(text)) pass = false;
     return { id, case: p.case, label: p.label, pass, errors, replies };
+  },
+  /** Run every probe `runs` times, pausing between probes; results land in globalThis.DAM_RESULTS. */
+  async runAll(runs = 3, gapMs = 2500) {
+    const out: unknown[] = [];
+    (globalThis as { DAM_RESULTS?: unknown }).DAM_RESULTS = out;
+    for (let run = 1; run <= runs; run++) for (const p of PROBES) {
+      try { out.push({ ...(await (g.DAM as { probe: (id: string) => Promise<object> }).probe(p.id)), run }); }
+      catch (e) { out.push({ id: p.id, label: p.label, run, pass: false, err: String(e) }); }
+      await new Promise((r) => setTimeout(r, gapMs));
+    }
+    return out.length;
   },
   transcript: () => lines.map((l) => `${(l.t / 1000).toFixed(1)}s ${l.who}: ${l.text}`).join('\n'),
 };

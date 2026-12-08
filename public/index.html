@@ -75,6 +75,7 @@ button { font: inherit; cursor: pointer; border: 0; border-radius: 999px; }
 .result.on { display: block; }
 .result .stars { font-size: 40px; color: var(--brass); letter-spacing: 4px; }
 .result pre { white-space: pre-wrap; font-family: 'Special Elite', monospace; background: rgba(0,0,0,.05); padding: 10px; border-radius: 6px; }
+.replay { display: inline-block; margin-left: 10px; color: var(--ink); font-weight: 600; }
 .result button { background: var(--ink); color: var(--paper); padding: 10px 18px; font-weight: 700; }
 .suspects li.live .key { background: var(--ok); color: white; border-color: var(--ok); }
 footer { text-align: center; color: #8ea197; font-size: 13px; margin-top: 34px; line-height: 1.6; }
@@ -108,7 +109,7 @@ footer a { color: #b9c7bf; }
       <div class="result" id="result">
         <div class="stars" id="stars"></div>
         <pre id="share"></pre>
-        <button id="copy">Copy result</button>
+        <button id="copy">Copy result</button> <a id="replay" class="replay">Open the case report</a>
       </div>
     </div>
   </section>
@@ -124,14 +125,15 @@ footer a { color: #b9c7bf; }
 
   <footer>
     Built for the Twilio Voice AI Hackathon with Conversation Relay. Calls in the browser use your microphone.<br>
-    All characters and events are fictional. <a href="https://github.com/gunajii/dial-a-mystery">Source code</a>
+    All characters and events are fictional. <a href="/how">How it works</a> · <a href="https://github.com/gunajii/dial-a-mystery">Source code</a>
   </footer>
 </main>
 
 <script src="/public/twilio-voice-2.18.5.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-let device = null, call = null, muted = false, today = null, events = null;
+let device = null, call = null, muted = false, today = null, events = null, boardId = null;
+const pick = new URLSearchParams(location.search).get('case');
 
 function line(who, text) {
   const p = document.createElement('p');
@@ -161,8 +163,9 @@ function listen(id) {
       $('leads').appendChild(d);
     } else if (e.type === 'verdict') {
       $('stars').textContent = e.verdict.correct ? '★'.repeat(e.verdict.stars) + '☆'.repeat(3 - e.verdict.stars) : 'Case lost';
-      $('share').textContent = e.share + '\n' + location.origin;
+      $('share').textContent = e.share + '\n' + location.origin + '/r/' + boardId;
       $('result').classList.add('on');
+      $('replay').href = '/r/' + boardId;
     }
   };
 }
@@ -173,7 +176,7 @@ function setStatus(t) { $('status').textContent = t; }
 
 async function load() {
   try {
-    today = await (await fetch('/api/today')).json();
+    today = await (await fetch('/api/today' + (pick ? '?case=' + encodeURIComponent(pick) : ''))).json();
   } catch { $('title').textContent = 'The station is closed right now.'; return; }
   $('caseno').textContent = `CASE No. ${today.number}`;
   $('title').textContent = today.title;
@@ -221,10 +224,11 @@ $('call').onclick = async () => {
     const r = await fetch('/api/token', { method: 'POST' });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'No line available.');
+    boardId = j.board;
     listen(j.board);
     if (!device) device = new Twilio.Device(j.token, { codecPreferences: ['opus', 'pcmu'], closeProtection: true });
     else device.updateToken(j.token);
-    call = await device.connect();
+    call = await device.connect({ params: pick ? { case: pick } : {} });
     setStatus('Ringing the station…');
     call.on('accept', () => { setStatus('Connected. Speak naturally, or use the keypad.'); inCall(true); });
     call.on('disconnect', () => { call = null; muted = false; $('mute').textContent = 'Mute'; inCall(false); setStatus('Call ended. A new case opens tomorrow.'); load(); });

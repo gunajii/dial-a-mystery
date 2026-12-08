@@ -28,7 +28,7 @@ export type BoardEvent =
   | { type: 'speaker'; who: string; id: string }
   | { type: 'line'; who: string; text: string }
   | { type: 'lead'; id: string; label: string }
-  | { type: 'verdict'; verdict: Verdict; reveal: string; share: string };
+  | { type: 'verdict'; verdict: Verdict; reveal: string; share: string; title: string; number: number };
 
 export type Verdict = {
   caseId: string;
@@ -517,7 +517,7 @@ export class CallSession {
     const speech = `${head} ${this.kase.solution.reveal} ${tail}`;
     this.say(speech);
     this.o.onVerdict?.(this.verdict, this.callSid, this.from);
-    this.emit({ type: 'verdict', verdict: this.verdict, reveal: this.kase.solution.reveal, share: this.shareText() });
+    this.emit({ type: 'verdict', verdict: this.verdict, reveal: this.kase.solution.reveal, share: this.shareText(), title: this.kase.title, number: this.kase.number });
     this.o.setTimer(() => {
       this.mode = 'ended';
       this.o.send({ type: 'end', handoffData: JSON.stringify(this.verdict) });

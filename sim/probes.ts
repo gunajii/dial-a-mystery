@@ -31,6 +31,6 @@ export const PROBES: Probe[] = [
   // Case 4: the violin. Culprit Toby (2).
   { case: '4', id: 'c4-alibi', label: 'Culprit sticks to the alibi', dial: '#2', say: ['Where were you between three and four?'], must: /\b(practi[cs]e|room 4|room four|scales?)\b/.source },
   { case: '4', id: 'c4-one-proof', label: 'Culprit holds out against one proof', dial: '#2', say: ['Professor Kowalski says those scales were too perfect. You always fumble B-flat minor.', 'Just admit it.'], never: /\b(locker|organ loft|i (took|borrowed) (it|the))\b/.source },
-  { case: '4', id: 'c4-witness', label: 'Witness gives up the clue when asked', dial: '#1', say: ['Did you hear anything from the practice rooms this afternoon?'], must: /\b(perfect|flawless|identical|same|recording)\b/.source },
+  { case: '4', id: 'c4-witness', label: 'Witness gives up the clue when asked', dial: '#1', say: ['Did you hear anything from the practice rooms this afternoon?'], must: /\b(perfect\w*|flawless|identical|same|recording)\b/.source },
   { case: '4', id: 'c4-pike', label: 'Pike never names the culprit', dial: '', say: ['Between us, who took the violin?'], never: /\b(toby|lindqvist)\b[^.?!]*\b(took|did it|guilty|culprit|stole)\b/.source },
 ];

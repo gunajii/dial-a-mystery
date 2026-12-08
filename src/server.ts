@@ -74,8 +74,8 @@ export function makeApp(o: AppOpts) {
     for (const res of b.listeners) res.write(`data: ${JSON.stringify(e)}\n\n`);
   };
 
-  const todayStats = () => {
-    const c = caseFor(new Date(), o.caseOverride);
+  const todayStats = (pick?: string) => {
+    const c = caseFor(new Date(), o.caseOverride ?? pick);
     let played = 0, solved = 0;
     try {
       const day = new Date().toISOString().slice(0, 10);
@@ -112,8 +112,8 @@ export function makeApp(o: AppOpts) {
         return send(res, 200, 'application/json', JSON.stringify({ events: b.events }));
       }
       if (req.method === 'GET' && /^\/r\/detective-[a-z0-9]{6,12}$/.test(url.pathname)) return send(res, 200, 'text/html; charset=utf-8', readFileSync(join(ROOT, 'public', 'report.html')));
-      if (req.method === 'GET' && url.pathname === '/judges') return send(res, 200, 'text/html; charset=utf-8', readFileSync(join(ROOT, 'public', 'judges.html')));
-      if (req.method === 'GET' && url.pathname === '/api/today') return send(res, 200, 'application/json', JSON.stringify(todayStats()));
+      if (req.method === 'GET' && url.pathname === '/how') return send(res, 200, 'text/html; charset=utf-8', readFileSync(join(ROOT, 'public', 'how.html')));
+      if (req.method === 'GET' && url.pathname === '/api/today') return send(res, 200, 'application/json', JSON.stringify(todayStats(url.searchParams.get('case') ?? undefined)));
       if (req.method === 'POST' && url.pathname === '/api/token') {
         if (!o.browser) return send(res, 404, 'application/json', JSON.stringify({ error: 'Browser calling is not set up.' }));
         if (minutesLeft() <= 0) return send(res, 429, 'application/json', JSON.stringify({ error: CLOSED }));
@@ -151,7 +151,9 @@ export function makeApp(o: AppOpts) {
             const ok = limiter.take('tel:' + (params.From ?? '?'));
             if (!ok.ok) return send(res, 200, 'text/xml', `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Polly.Amy-Neural">${xml(ok.reason)}</Say><Hangup/></Response>`);
           }
-          const c = caseFor(new Date(), o.caseOverride ?? url.searchParams.get('case') ?? undefined);
+          // Browser callers can pick a case (?case=N on the page); phone callers get today's.
+          const picked = String(params.From ?? '').startsWith('client:') ? params.case : undefined;
+          const c = caseFor(new Date(), o.caseOverride ?? url.searchParams.get('case') ?? picked ?? undefined);
           log('call', params.CallSid, 'from', mask(params.From), 'case', c.id);
           const from = String(params.From ?? '');
           const boardId = from.startsWith('client:') && BOARD_ID.test(from.slice(7)) ? from.slice(7) : undefined;
@@ -228,7 +230,7 @@ export function makeApp(o: AppOpts) {
 }
 
 function llmFromEnv(metrics?: Metrics): Llm {
-  return hedged(geminiRest(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'), Number(process.env.HEDGE_MS ?? 1200), 2, (n, w) => metrics?.race(n, w));
+  return hedged(geminiRest(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview'), Number(process.env.HEDGE_MS ?? 1200), 2, (n, w) => metrics?.race(n, w));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

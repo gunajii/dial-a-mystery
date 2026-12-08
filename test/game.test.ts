@@ -456,3 +456,33 @@ test('a detective with no leads after four minutes is offered a nudge', async ()
   await s.handle({ type: 'dtmf', digit: '0' });
   assert.match(said(), /Want a nudge\? Just say hint/);
 });
+
+test('gemini: requests spread across models and a rate-limited model is rested', async () => {
+  const { geminiRest } = await import('../src/llm/gemini-rest.ts');
+  const realFetch = globalThis.fetch;
+  const hits: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    const model = /models\/([^:]+):/.exec(url)![1];
+    hits.push(model);
+    if (model === 'a') return new Response('{"error":{"code":429,"message":"Quota exceeded. Please retry in 7.0s."}}', { status: 429 });
+    const sse = `data: {"candidates":[{"content":{"parts":[{"text":"from ${model}"}]}}]}\n\n`;
+    return new Response(sse, { status: 200 });
+  }) as typeof fetch;
+  try {
+    const llm = geminiRest('k', 'a,b,c', 'https://x.test', 2);
+    const say = async () => { let t = ''; for await (const e of llm.stream({ system: '', turns: [{ role: 'user', text: 'hi' }] })) if (e.type === 'text') t += e.text; return t; };
+    assert.equal(await say(), 'from b', 'a is over budget, so b answers');
+    assert.deepEqual(hits, ['a', 'b']);
+    hits.length = 0;
+    await say(); await say(); await say();
+    assert.ok(!hits.includes('a'), 'a is resting for the 7 s Google asked for');
+    assert.ok(hits.includes('c'), 'the per-minute budget moves requests on to c');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('every case passes the case checker with no errors', async () => {
+  const { checkCase } = await import('../src/cases/check.ts');
+  for (const c of CASES) assert.deepEqual(checkCase(c, CASES).filter((x) => x.level === 'error'), [], c.id);
+  const broken = { ...CASES[0], suspects: CASES[0].suspects.map((s) => ({ ...s, voice: CASES[0].sergeant.voice })) };
+  assert.ok(checkCase(broken).some((x) => /share a voice/.test(x.message)), 'the checker catches a shared voice');
+});

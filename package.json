@@ -10,7 +10,8 @@
     "start": "tsx src/server.ts",
     "test": "tsx --test test/*.test.ts",
     "sim": "tsx sim/cli.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check-cases": "tsx sim/check-cases.ts"
   },
   "keywords": [],
   "author": "",

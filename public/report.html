@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case report · Dial-a-Mystery</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --desk: #15201c; --desk2: #1d2c26; --paper: #efe6cf; --paper2: #e4d8b8; --ink: #22201b; --muted: #6b6250; --stamp: #b3261e; --brass: #c9a24a; --line: #cdbf98; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: radial-gradient(1200px 600px at 50% -10%, var(--desk2), var(--desk)); color: var(--paper); font-family: 'Source Sans 3', system-ui, sans-serif; line-height: 1.5; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+.file { background: linear-gradient(180deg, var(--paper), var(--paper2)); color: var(--ink); border-radius: 6px; padding: 26px 22px; box-shadow: 0 18px 40px rgba(0,0,0,.45); position: relative; }
+.stamp { position: absolute; top: 18px; right: 18px; transform: rotate(8deg); border: 3px solid var(--stamp); color: var(--stamp); font-family: 'Special Elite', monospace; padding: 4px 10px; border-radius: 4px; font-size: 14px; letter-spacing: 2px; }
+.caseno { font-family: 'Special Elite', monospace; color: var(--muted); letter-spacing: 1px; }
+h1 { font-family: 'Special Elite', monospace; font-weight: 400; font-size: clamp(26px, 6vw, 36px); margin: 4px 0 6px; padding-right: 110px; }
+h2 { font-family: 'Special Elite', monospace; font-weight: 400; font-size: 20px; margin: 22px 0 8px; }
+.stars { font-size: 34px; color: var(--brass); letter-spacing: 4px; }
+.lead { background: #fff8df; border-left: 4px solid var(--stamp); padding: 8px 10px; border-radius: 4px; margin: 6px 0; font-size: 15px; }
+.lines p { margin: 6px 0; }
+.lines .you { color: var(--muted); }
+.reveal { font-style: italic; }
+a { color: var(--brass); }
+footer { text-align: center; margin-top: 24px; font-size: 14px; }
+@media (max-width: 480px) { h1 { padding-right: 0; } .stamp { position: static; display: inline-block; margin-bottom: 8px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="file">
+    <div class="stamp" id="stamp">CASE CLOSED</div>
+    <div class="caseno" id="caseno">CASE REPORT</div>
+    <h1 id="title">Loading…</h1>
+    <div class="stars" id="stars"></div>
+    <div id="summary"></div>
+    <h2>Leads uncovered</h2>
+    <div id="leads"></div>
+    <h2>The call</h2>
+    <div class="lines" id="lines"></div>
+    <h2>What really happened</h2>
+    <p class="reveal" id="reveal"></p>
+  </section>
+  <footer><a href="/">Take today's case yourself</a> · Reports are kept for a day.</footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const id = location.pathname.split('/').pop();
+(async () => {
+  const r = await fetch('/api/report?id=' + encodeURIComponent(id));
+  if (!r.ok) { $('title').textContent = 'This report has expired or does not exist.'; $('stamp').style.display = 'none'; return; }
+  const { events } = await r.json();
+  const v = events.find((e) => e.type === 'verdict');
+  $('caseno').textContent = `CASE No. ${v.number}`;
+  $('title').textContent = v.title;
+  document.title = `${v.title} · Case report`;
+  $('stars').textContent = v.verdict.correct ? '★'.repeat(v.verdict.stars) + '☆'.repeat(3 - v.verdict.stars) : '';
+  $('stamp').textContent = v.verdict.correct ? 'CASE CLOSED' : 'CASE LOST';
+  $('summary').textContent = `${v.verdict.calls} call${v.verdict.calls === 1 ? '' : 's'} to suspects · ${v.verdict.minutes} min · ${v.verdict.correct ? (v.verdict.proofs.length ? 'solved with proof' : 'right suspect, no proof') : 'wrong suspect'}`;
+  const leads = events.filter((e) => e.type === 'lead');
+  $('leads').innerHTML = leads.length ? '' : '<p>None.</p>';
+  for (const l of leads) { const d = document.createElement('div'); d.className = 'lead'; d.textContent = l.label; $('leads').appendChild(d); }
+  for (const e of events.filter((x) => x.type === 'line')) {
+    const p = document.createElement('p');
+    if (e.who === 'You') p.className = 'you';
+    p.innerHTML = '<b></b> <span></span>';
+    p.querySelector('b').textContent = (e.who === 'You' ? 'Detective' : e.who) + ':';
+    p.querySelector('span').textContent = e.text;
+    $('lines').appendChild(p);
+  }
+  $('reveal').textContent = v.reveal;
+})();
+</script>
+</body>
+</html>

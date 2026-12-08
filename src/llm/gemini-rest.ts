@@ -3,19 +3,36 @@ import { normalise, type Llm, type LlmEvent, type LlmRequest } from './types.ts'
 /** Gemini over plain fetch + server-sent events. Works in Node and in a browser, with no SDK.
  *  `models` is a comma-separated list: if one is rate-limited or unavailable before it has said
  *  anything, the next is tried (the free tier has per-model limits). */
-export function geminiRest(apiKey: string, models: string, base = 'https://generativelanguage.googleapis.com'): Llm {
+export function geminiRest(apiKey: string, models: string, base = 'https://generativelanguage.googleapis.com', perMinute = 15): Llm {
   const list = models.split(',').map((m) => m.trim()).filter(Boolean);
+  // The free tier allows `perMinute` requests per model per minute, with a separate budget for each
+  // model. Spread requests across the models, and rest a model when Google says it is over budget.
+  const state = new Map(list.map((m) => [m, { recent: [] as number[], restUntil: 0 }]));
+  const pickOrder = () => {
+    const now = Date.now();
+    const free = (m: string) => { const st = state.get(m)!; st.recent = st.recent.filter((t) => now - t < 60000); return st.restUntil <= now && st.recent.length < perMinute; };
+    const ready = list.filter(free).sort((a, b) => state.get(a)!.recent.length - state.get(b)!.recent.length || list.indexOf(a) - list.indexOf(b));
+    const waiting = list.filter((m) => !ready.includes(m)).sort((a, b) => state.get(a)!.restUntil - state.get(b)!.restUntil);
+    return [...ready, ...waiting];
+  };
   return {
-    name: `gemini:${list.join('>')}`,
+    name: `gemini:${list.join('|')}`,
     async *stream(req: LlmRequest): AsyncIterable<LlmEvent> {
-      for (let i = 0; i < list.length; i++) {
+      const order = pickOrder();
+      for (let i = 0; i < order.length; i++) {
+        const model = order[i];
+        state.get(model)!.recent.push(Date.now());
         let said = false;
         try {
-          for await (const ev of once(list[i], req)) { said = true; yield ev; }
+          for await (const ev of once(model, req)) { said = true; yield ev; }
           return;
         } catch (e) {
-          const retryable = /\b(429|500|503|404)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded|no longer available/i.test(String((e as Error)?.message ?? e));
-          if (said || !retryable || i === list.length - 1 || req.signal?.aborted) throw e;
+          const msg = String((e as Error)?.message ?? e);
+          const wait = /retry in ([\d.]+)s/i.exec(msg)?.[1] ?? /"retryDelay":\s*"([\d.]+)s"/.exec(msg)?.[1];
+          if (/\b429\b|RESOURCE_EXHAUSTED/.test(msg)) state.get(model)!.restUntil = Date.now() + (wait ? Number(wait) * 1000 : 20000);
+          if (/\b404\b|no longer available/i.test(msg)) state.get(model)!.restUntil = Date.now() + 3600000;
+          const retryable = /\b(429|500|503|404)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded|no longer available/i.test(msg);
+          if (said || !retryable || i === order.length - 1 || req.signal?.aborted) throw e;
         }
       }
     },
@@ -51,7 +68,7 @@ export function geminiRest(apiKey: string, models: string, base = 'https://gener
     if (!r.ok) {
       const err = await r.text();
       if (r.status === 400 && thinking && /thinking/i.test(err)) { yield* once(model, req, false); return; }
-      throw new Error(`gemini ${model} ${r.status}: ${err.slice(0, 300)}`);
+      throw new Error(`gemini ${model} ${r.status}: ${err.replace(/\s+/g, ' ').slice(0, 1200)}`);
     }
     const reader = r.body!.getReader();
     const dec = new TextDecoder();
