@@ -32,6 +32,13 @@ for (const vp of [{ width: 1280, height: 1100, name: 'desktop' }, { width: 390, 
   await new Promise((r) => setTimeout(r, 400));
   await page.screenshot({ path: `${shots}/verdict-${vp.name}.png`, fullPage: true });
   ws.close();
+  if (vp.name === 'desktop') {
+    await new Promise((r) => setTimeout(r, 300));
+    await page.goto(base + '/r/' + id); await page.waitForTimeout(400);
+    await page.screenshot({ path: `${shots}/report.png`, fullPage: true });
+    await page.goto(base + '/how'); await page.waitForTimeout(400);
+    await page.screenshot({ path: `${shots}/how.png`, fullPage: true });
+  }
 }
 await browser.close(); server.close();
 console.log('done');

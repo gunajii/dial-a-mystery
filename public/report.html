@@ -63,7 +63,7 @@ const id = location.pathname.split('/').pop();
   const leads = events.filter((e) => e.type === 'lead');
   $('leads').innerHTML = leads.length ? '' : '<p>None.</p>';
   for (const l of leads) { const d = document.createElement('div'); d.className = 'lead'; d.textContent = l.label; $('leads').appendChild(d); }
-  for (const e of events.filter((x) => x.type === 'line')) {
+  for (const e of events.filter((x) => x.type === 'line' && !(v.reveal && x.text.includes(v.reveal.slice(0, 40))))) {
     const p = document.createElement('p');
     if (e.who === 'You') p.className = 'you';
     p.innerHTML = '<b></b> <span></span>';

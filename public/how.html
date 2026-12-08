@@ -87,7 +87,7 @@ footer a { color: var(--soft); }
         <text x="620" y="230" text-anchor="middle">his next lines</text>
         <text x="420" y="264" text-anchor="middle">text tokens, streamed as he speaks</text>
       </g>
-      <text x="540" y="104" text-anchor="middle" font-family="Source Sans 3, sans-serif" font-size="12" fill="#6b6250">recognised in code, no model call</text>
+      <text x="548" y="108" text-anchor="start" font-family="Source Sans 3, sans-serif" font-size="12" fill="#6b6250">recognised in code, no model call</text>
     </svg>
   </div>
 
@@ -121,10 +121,11 @@ const $ = (id) => document.getElementById(id);
 (async () => {
   try {
     const m = await (await fetch('/api/metrics')).json();
-    $('m-first').textContent = m.firstWordMs.p50 == null ? '–' : (m.firstWordMs.p50 / 1000).toFixed(1) + ' s';
-    $('m-instant').textContent = m.instantShare == null ? '–' : m.instantShare + '%';
+    const enough = m.firstWordMs.samples >= 5;
+    $('m-first').textContent = enough ? (m.firstWordMs.p50 / 1000).toFixed(1) + ' s' : '–';
+    $('m-instant').textContent = m.turns.total >= 10 ? m.instantShare + '%' : '–';
     $('m-calls').textContent = m.calls;
-    $('m-solved').textContent = m.verdicts.total ? Math.round((m.verdicts.withProof / m.verdicts.total) * 100) + '%' : '–';
+    $('m-solved').textContent = m.verdicts.total >= 3 ? Math.round((m.verdicts.withProof / m.verdicts.total) * 100) + '%' : '–';
     $('m-note').textContent = `Counted live since ${new Date(m.since).toLocaleString()}: ${m.turns.total} moves, ${m.firstWordMs.samples} timed model replies (90% under ${m.firstWordMs.p90 == null ? '–' : (m.firstWordMs.p90 / 1000).toFixed(1) + ' s'}). No transcripts or phone numbers are kept for these numbers.`;
   } catch { /* numbers are optional */ }
   try {
