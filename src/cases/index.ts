@@ -2,8 +2,9 @@ import type { Case } from './types.ts';
 import { centenaryMedal } from './centenary-medal.ts';
 import { nightSleeper } from './night-sleeper.ts';
 import { sabotagedSponge } from './sabotaged-sponge.ts';
+import { silentStradivarius } from './silent-stradivarius.ts';
 
-export const CASES: Case[] = [sabotagedSponge, centenaryMedal, nightSleeper];
+export const CASES: Case[] = [sabotagedSponge, centenaryMedal, nightSleeper, silentStradivarius];
 
 const EPOCH = Date.UTC(2026, 11, 8); // case #1 opens on 8 Dec 2026
 
