@@ -8,6 +8,7 @@ import { geminiRest } from './llm/gemini-rest.ts';
 import { hedged } from './llm/hedge.ts';
 import type { Llm } from './llm/types.ts';
 import { CallSession, type BoardEvent, type Incoming, type Verdict } from './session.ts';
+import { Metrics } from './metrics.ts';
 import { Limiter, voiceToken } from './token.ts';
 import { afterTwiml, answerTwiml, validSignature, xml } from './twilio.ts';
 
@@ -23,6 +24,7 @@ export interface AppOpts {
   /** For calling from the web page (Twilio Voice JS SDK). */
   browser?: { accountSid: string; apiKeySid: string; apiKeySecret: string; appSid: string };
   phoneNumber?: string;
+  metrics?: Metrics;
   limits?: { perCallerPerDay: number; callsPerDay: number; maxCallMinutes: number; minutesPerDay?: number };
 }
 
@@ -40,6 +42,7 @@ export function makeApp(o: AppOpts) {
   const wsUrl = base.replace(/^http/, 'ws') + '/relay';
   const dataDir = o.dataDir ?? join(ROOT, 'data');
   const sessions = new Set<CallSession>();
+  const metrics = o.metrics ?? new Metrics();
   const limits = o.limits ?? { perCallerPerDay: 4, callsPerDay: 25, maxCallMinutes: 12, minutesPerDay: 60 };
   const limiter = new Limiter(limits.perCallerPerDay, limits.callsPerDay);
   // The phone credit is small (about 300 minutes in all), so cap the minutes used per day too.
@@ -62,7 +65,7 @@ export function makeApp(o: AppOpts) {
   const board = (id: string) => {
     let b = boards.get(id);
     if (!b) { b = { events: [], listeners: new Set(), at: Date.now() }; boards.set(id, b); }
-    for (const [k, v] of boards) if (Date.now() - v.at > 3600000 && !v.listeners.size) boards.delete(k);
+    for (const [k, v] of boards) if (Date.now() - v.at > 86400000 && !v.listeners.size) boards.delete(k);
     return b;
   };
   const publish = (id: string, e: BoardEvent) => {
@@ -101,6 +104,15 @@ export function makeApp(o: AppOpts) {
     const url = new URL(req.url ?? '/', base);
     try {
       if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, 'text/plain', 'ok');
+      if (req.method === 'GET' && url.pathname === '/api/metrics') return send(res, 200, 'application/json', JSON.stringify(metrics.snapshot()));
+      if (req.method === 'GET' && url.pathname === '/api/report') {
+        const id = url.searchParams.get('id') ?? '';
+        const b = BOARD_ID.test(id) ? boards.get(id) : undefined;
+        if (!b || !b.events.some((e) => e.type === 'verdict')) return send(res, 404, 'application/json', '{"error":"No finished case with that id."}');
+        return send(res, 200, 'application/json', JSON.stringify({ events: b.events }));
+      }
+      if (req.method === 'GET' && /^\/r\/detective-[a-z0-9]{6,12}$/.test(url.pathname)) return send(res, 200, 'text/html; charset=utf-8', readFileSync(join(ROOT, 'public', 'report.html')));
+      if (req.method === 'GET' && url.pathname === '/judges') return send(res, 200, 'text/html; charset=utf-8', readFileSync(join(ROOT, 'public', 'judges.html')));
       if (req.method === 'GET' && url.pathname === '/api/today') return send(res, 200, 'application/json', JSON.stringify(todayStats()));
       if (req.method === 'POST' && url.pathname === '/api/token') {
         if (!o.browser) return send(res, 404, 'application/json', JSON.stringify({ error: 'Browser calling is not set up.' }));
@@ -183,7 +195,8 @@ export function makeApp(o: AppOpts) {
             llm: o.llm,
             baseUrl: base,
             send: (m) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); },
-            onVerdict: (v, sid) => saveVerdict(v, sid),
+            onVerdict: (v, sid) => { saveVerdict(v, sid); metrics.verdict(v); },
+            onTurn: (m) => metrics.turn(m),
             maxCallMs: limits.maxCallMinutes * 60000,
             fillerMs: 1500,
             idleMs: 20000,
@@ -194,6 +207,7 @@ export function makeApp(o: AppOpts) {
             log,
           });
           sessions.add(session);
+          metrics.calls++;
           session.handle(msg);
           pending.splice(0).forEach((m) => session!.handle(m));
           return;
@@ -205,6 +219,7 @@ export function makeApp(o: AppOpts) {
       ws.on('close', () => {
         if (session) sessions.delete(session);
         if (session) addMinutes(Math.ceil((Date.now() - opened) / 60000));
+        if (session) metrics.callEnded(Math.round((Date.now() - opened) / 6000) / 10, session.leads.size);
       });
     });
   });
@@ -212,18 +227,19 @@ export function makeApp(o: AppOpts) {
   return { server, sessions };
 }
 
-function llmFromEnv(): Llm {
-  return hedged(geminiRest(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'), Number(process.env.HEDGE_MS ?? 1200));
+function llmFromEnv(metrics?: Metrics): Llm {
+  return hedged(geminiRest(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'), Number(process.env.HEDGE_MS ?? 1200), 2, (n, w) => metrics?.race(n, w));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.env.PORT ?? 8080);
-  const llm = llmFromEnv();
+  const metrics = new Metrics();
+  const llm = llmFromEnv(metrics);
   const e = process.env;
   const browser = e.TWILIO_ACCOUNT_SID && e.TWILIO_API_KEY_SID && e.TWILIO_API_KEY_SECRET && e.TWILIO_TWIML_APP_SID
     ? { accountSid: e.TWILIO_ACCOUNT_SID, apiKeySid: e.TWILIO_API_KEY_SID, apiKeySecret: e.TWILIO_API_KEY_SECRET, appSid: e.TWILIO_TWIML_APP_SID }
     : undefined;
-  const { server } = makeApp({ llm, publicUrl: e.PUBLIC_URL ?? `http://localhost:${port}`, authToken: e.TWILIO_AUTH_TOKEN, caseOverride: e.CASE, browser, phoneNumber: e.PHONE_NUMBER });
+  const { server } = makeApp({ llm, publicUrl: e.PUBLIC_URL ?? `http://localhost:${port}`, authToken: e.TWILIO_AUTH_TOKEN, caseOverride: e.CASE, browser, phoneNumber: e.PHONE_NUMBER, metrics });
   server.listen(port, () => console.log(`Dial-a-Mystery on :${port} using ${llm.name}`));
   if (!e.TWILIO_AUTH_TOKEN) console.warn('WARNING: TWILIO_AUTH_TOKEN is not set, so requests are not checked against Twilio signatures. Set it before going public.');
 }

@@ -16,6 +16,13 @@ export type Incoming =
   | { type: 'error'; description: string }
   | { type: 'info'; [k: string]: unknown };
 
+/** One measured turn, for the public performance numbers (no transcript, no caller data). */
+export type TurnMetric =
+  | { kind: 'routed'; move: string }
+  | { kind: 'model'; mode: string; firstTokenMs: number | null; totalMs: number; filler: boolean; error: boolean }
+  | { kind: 'interrupt' }
+  | { kind: 'keypad'; digit: string };
+
 /** Live events for the case board on the web page (browser calls). */
 export type BoardEvent =
   | { type: 'speaker'; who: string; id: string }
@@ -55,6 +62,7 @@ export interface SessionOpts {
   /** Check on a silent caller after this long, and hang up after twice that (0 = never). */
   idleMs?: number;
   onEvent?: (e: BoardEvent) => void;
+  onTurn?: (m: TurnMetric) => void;
   log?: (...a: unknown[]) => void;
 }
 
@@ -205,7 +213,7 @@ export class CallSession {
     this.emit({ type: 'line', who: 'You', text });
     const move = this.route(text);
     if (move && this.mode === 'suspect' && this.current) this.heard(this.current).push(`Detective: ${text}`);
-    if (move) { this.turns(this.key()).push({ role: 'user', text }); return move(); }
+    if (move) { this.turns(this.key()).push({ role: 'user', text }); this.metric({ kind: 'routed', move: this.mode }); return move(); }
     this.turns(this.key()).push({ role: 'user', text });
     if (this.mode === 'suspect' && this.current) this.heard(this.current).push(`Detective: ${text}`);
     const wantsHint = this.mode === 'desk' && /\b(hint|help|stuck|clue|idea)\b/i.test(text);
@@ -215,6 +223,7 @@ export class CallSession {
 
   private async onDigit(d: string) {
     this.idleStrikes = 0;
+    this.metric({ kind: 'keypad', digit: d });
     const n = Number(d);
     if (d === '0') return this.mode === 'desk' ? this.say(BACK_AT_DESK[0]) : this.toDesk();
     if (d === '9') return this.startAccusation();
@@ -222,7 +231,10 @@ export class CallSession {
     if (n >= 1 && n <= this.kase.suspects.length) return this.connect(this.kase.suspects[n - 1].id);
   }
 
+  private metric(m: TurnMetric) { try { this.o.onTurn?.(m); } catch { /* metrics never break a call */ } }
+
   private onInterrupt(utterance: string) {
+    this.metric({ kind: 'interrupt' });
     this.ac?.abort();
     // Keep only what the caller actually heard, so the model knows it was cut off.
     const t = this.turns(this.key());
@@ -295,6 +307,8 @@ export class CallSession {
           };
     const ac = new AbortController();
     this.ac = ac;
+    const t0 = Date.now();
+    let firstAt: number | null = null;
     const filter = new SpeechFilter();
     let spoken = '';
     let call: ToolCall | null = null;
@@ -324,12 +338,13 @@ export class CallSession {
             if (held.length < 14) continue;
             t = dropOpener(held, filled); held = '';
           } else if (!spoken && t && !filled) cancelFill();
-          if (t) { this.o.send({ type: 'text', token: t, last: false }); spoken += t; }
-        } else if (!call) call = ev.call;
+          if (t) { if (firstAt === null) firstAt = Date.now(); this.o.send({ type: 'text', token: t, last: false }); spoken += t; }
+        } else if (!call) { call = ev.call; if (firstAt === null) firstAt = Date.now(); }
       }
     } catch (e) {
       if (!ac.signal.aborted) {
         if (fillTimer) clearTimeout(fillTimer);
+        this.metric({ kind: 'model', mode: this.mode, firstTokenMs: null, totalMs: Date.now() - t0, filler: !!filled, error: true });
         this.o.log('llm error', e);
         this.say(spoken ? '' : 'Sorry, the line crackled. Say that again?');
         return;
@@ -339,6 +354,7 @@ export class CallSession {
     }
     if (held && !ac.signal.aborted) { const t = dropOpener(held, filled); if (t) { this.o.send({ type: 'text', token: t, last: false }); spoken += t; } }
     if (ac.signal.aborted) return;
+    this.metric({ kind: 'model', mode: this.mode, firstTokenMs: firstAt === null ? null : firstAt - t0, totalMs: Date.now() - t0, filler: !!filled, error: false });
     spoken = (filled ? filled + ' ' : '') + spoken.replace(/\s+/g, ' ').trim();
     spoken = spoken.trim();
     this.o.send({ type: 'text', token: '', last: true });

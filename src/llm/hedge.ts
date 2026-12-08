@@ -3,7 +3,7 @@ import type { Llm, LlmEvent, LlmRequest } from './types.ts';
 /** Tail-latency guard for a model with jittery response times (like a free tier).
  *  Start one request; if it hasn't produced its first event after `afterMs`, start another
  *  identical one. Whichever speaks first wins; the other is aborted. */
-export function hedged(inner: Llm, afterMs = 1200, maxAttempts = 2): Llm {
+export function hedged(inner: Llm, afterMs = 1200, maxAttempts = 2, onRace?: (launched: number, winner: number) => void): Llm {
   return {
     name: `${inner.name}+hedge${afterMs}`,
     async *stream(req: LlmRequest): AsyncIterable<LlmEvent> {
@@ -41,6 +41,7 @@ export function hedged(inner: Llm, afterMs = 1200, maxAttempts = 2): Llm {
           await new Promise<void>((r) => { wake = r; setTimeout(r, 50); });
         }
         clearTimeout(timer);
+        try { onRace?.(attempts.length, winner ? attempts.indexOf(winner) + 1 : 0); } catch { /* stats only */ }
         if (!winner) {
           const failed = attempts.find((a) => a.error);
           if (failed) throw failed.error;

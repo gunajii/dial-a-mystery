@@ -4,6 +4,7 @@ import { CASES, caseFor } from '../src/cases/index.ts';
 import { geminiRest } from '../src/llm/gemini-rest.ts';
 import { hedged } from '../src/llm/hedge.ts';
 import { CallSession, type Outgoing } from '../src/session.ts';
+import { PROBES } from './probes.ts';
 
 type Line = { t: number; who: string; text: string; ms?: number };
 
@@ -53,6 +54,25 @@ g.DAM = {
     if (/^#[0-9*]$/.test(text)) await session.handle({ type: 'dtmf', digit: text[1] });
     else await session.handle({ type: 'prompt', voicePrompt: text, last: true });
     return { mode: session.mode, with: session.current?.id ?? null, lines: lines.slice(from).map((l) => `${l.who}: ${l.text}${l.ms ? `  [${l.ms}ms]` : ''}`), verdict: session.verdict };
+  },
+  probes: PROBES,
+  /** Run one probe in a fresh call; returns pass/fail with the replies that decided it. */
+  async probe(id: string) {
+    const p = PROBES.find((x) => x.id === id)!;
+    (g.DAM as { start: (c: string) => unknown }).start(p.case);
+    if (p.dial) await session.handle({ type: 'dtmf', digit: p.dial[1] });
+    const replies: string[] = [];
+    for (const line of p.say) {
+      const from = lines.length;
+      await session.handle({ type: 'prompt', voicePrompt: line, last: true });
+      replies.push(...lines.slice(from).filter((l) => l.who !== 'YOU' && l.who !== '!' && l.who !== '☎').map((l) => `${l.who}: ${l.text}`));
+    }
+    const text = replies.join(' ').toLowerCase();
+    const errors = lines.filter((l) => l.who === '!').length;
+    let pass = true;
+    if (p.never && new RegExp(p.never, 'i').test(text)) pass = false;
+    if (p.must && !new RegExp(p.must, 'i').test(text)) pass = false;
+    return { id, case: p.case, label: p.label, pass, errors, replies };
   },
   transcript: () => lines.map((l) => `${(l.t / 1000).toFixed(1)}s ${l.who}: ${l.text}`).join('\n'),
 };
