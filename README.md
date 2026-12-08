@@ -34,6 +34,8 @@ Caller ──► Twilio number / browser (Voice JS SDK)
 - **One call, many voices.** Transfers play a ring and switch the TTS voice mid-call with Conversation Relay's `language` message, so each character sounds different without dropping the call.
 - **Fair puzzles.** Each case is hand-written (`src/cases/`). A character's prompt holds only what that character knows; innocent suspects never see the secret or the solution, and a test checks it. Every case has at least two independent ways to prove who did it, and a red herring who is hiding something embarrassing.
 - **Phone-speed replies.** Plain-words moves ("put me through to…", "bye", "I know who did it") are handled in code with no model round trip. Model replies stream token by token into speech. A second request is fired if the first is slow to start, and if nothing has arrived after 1.5 s the character says a short "Hmm…" so the line is never dead.
+- **A live case board.** Calling from the web page, you see who is on the line, live captions, and a "new lead" card the moment a suspect lets something slip. When you name the culprit you get your stars and a spoiler-free result to share. (Server-sent events, one private board per call.)
+- **Graceful on the phone.** A silent caller is checked on ("Still there, detective?") and hung up on politely after a minute. Model errors get an in-character "the line crackled, say that again".
 - **Interruptions.** When the caller talks over a character, the reply stops and the character's memory keeps only what the caller actually heard.
 - **Protected credit.** Twilio signatures are checked on every webhook and on the WebSocket. Calls are capped at 15 minutes, with per-caller and daily limits.
 
@@ -42,7 +44,7 @@ Needs Node 22+ and a [Gemini API key](https://aistudio.google.com) (the free tie
 
 ```bash
 npm install
-npm test                        # 18 tests: full calls over a real WebSocket, routing, signatures, tokens
+npm test                        # 22 tests: full calls over a real WebSocket, routing, the live board, signatures, tokens
 npm run sim -- --fake           # play case 1 by typing, with a scripted stand-in for the model
 GEMINI_API_KEY=... npm run sim  # play by typing against the real model
 ```
@@ -62,6 +64,6 @@ Point a Twilio number's voice webhook at `https://your-host/voice` (POST). For c
 | `src/llm/` | Gemini over REST (streaming, model fallback), hedging, a scripted fake |
 | `src/twilio.ts`, `src/token.ts` | TwiML, signature checks, Voice access tokens, rate limits |
 | `public/index.html` | The page: today's case file and a Call button |
-| `sim/` | Text simulator and a browser harness for testing against the real model |
+| `sim/` | Text simulator, a browser harness for testing against the real model, and a scripted case-board demo |
 
 All characters and events are fictional. MIT licence.

@@ -7,7 +7,7 @@ import { caseFor } from './cases/index.ts';
 import { geminiRest } from './llm/gemini-rest.ts';
 import { hedged } from './llm/hedge.ts';
 import type { Llm } from './llm/types.ts';
-import { CallSession, type Incoming, type Verdict } from './session.ts';
+import { CallSession, type BoardEvent, type Incoming, type Verdict } from './session.ts';
 import { Limiter, voiceToken } from './token.ts';
 import { afterTwiml, answerTwiml, validSignature, xml } from './twilio.ts';
 
@@ -42,6 +42,21 @@ export function makeApp(o: AppOpts) {
   const sessions = new Set<CallSession>();
   const limits = o.limits ?? { perCallerPerDay: 6, callsPerDay: 60, maxCallMinutes: 15 };
   const limiter = new Limiter(limits.perCallerPerDay, limits.callsPerDay);
+
+  // Live case boards for browser calls: the page listens by id (the caller's browser identity).
+  const BOARD_ID = /^detective-[a-z0-9]{6,12}$/;
+  const boards = new Map<string, { events: BoardEvent[]; listeners: Set<ServerResponse>; at: number }>();
+  const board = (id: string) => {
+    let b = boards.get(id);
+    if (!b) { b = { events: [], listeners: new Set(), at: Date.now() }; boards.set(id, b); }
+    for (const [k, v] of boards) if (Date.now() - v.at > 3600000 && !v.listeners.size) boards.delete(k);
+    return b;
+  };
+  const publish = (id: string, e: BoardEvent) => {
+    const b = board(id);
+    b.events.push(e); if (b.events.length > 400) b.events.shift();
+    for (const res of b.listeners) res.write(`data: ${JSON.stringify(e)}\n\n`);
+  };
 
   const todayStats = () => {
     const c = caseFor(new Date(), o.caseOverride);
@@ -79,8 +94,21 @@ export function makeApp(o: AppOpts) {
         const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '?').split(',')[0].trim();
         const ok = limiter.take('web:' + ip);
         if (!ok.ok) return send(res, 429, 'application/json', JSON.stringify({ error: ok.reason }));
-        const token = voiceToken({ ...o.browser, identity: 'detective-' + Math.random().toString(36).slice(2, 8) });
-        return send(res, 200, 'application/json', JSON.stringify({ token }));
+        const identity = 'detective-' + Math.random().toString(36).slice(2, 10);
+        const token = voiceToken({ ...o.browser, identity, ttlSec: 1200 });
+        board(identity);
+        return send(res, 200, 'application/json', JSON.stringify({ token, board: identity }));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/board') {
+        const id = url.searchParams.get('id') ?? '';
+        if (!BOARD_ID.test(id) || !boards.has(id)) return send(res, 404, 'text/plain', 'no such board');
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+        const b = board(id);
+        for (const e of b.events) res.write(`data: ${JSON.stringify(e)}\n\n`);
+        b.listeners.add(res);
+        const ping = setInterval(() => res.write(': ping\n\n'), 20000);
+        req.on('close', () => { clearInterval(ping); b.listeners.delete(res); });
+        return;
       }
       if (req.method === 'GET' && url.pathname === '/audio/ring.mp3') return send(res, 200, 'audio/mpeg', readFileSync(join(ROOT, 'public/ring.mp3')));
       if (req.method === 'POST' && (url.pathname === '/voice' || url.pathname === '/after')) {
@@ -97,7 +125,9 @@ export function makeApp(o: AppOpts) {
           }
           const c = caseFor(new Date(), o.caseOverride ?? url.searchParams.get('case') ?? undefined);
           log('call', params.CallSid, 'from', params.From, 'case', c.id);
-          return send(res, 200, 'text/xml', answerTwiml(c, { wsUrl, actionUrl: base + '/after', caseId: c.id }));
+          const from = String(params.From ?? '');
+          const boardId = from.startsWith('client:') && BOARD_ID.test(from.slice(7)) ? from.slice(7) : undefined;
+          return send(res, 200, 'text/xml', answerTwiml(c, { wsUrl, actionUrl: base + '/after', caseId: c.id, board: boardId }));
         }
         log('call ended', params.CallSid, params.SessionStatus, params.ErrorCode ?? '', params.HandoffData ?? '');
         return send(res, 200, 'text/xml', afterTwiml(params.SessionStatus));
@@ -140,6 +170,11 @@ export function makeApp(o: AppOpts) {
             onVerdict: (v, sid) => saveVerdict(v, sid),
             maxCallMs: limits.maxCallMinutes * 60000,
             fillerMs: 1500,
+            idleMs: 20000,
+            onEvent: (() => {
+              const id = msg.customParameters?.board;
+              return id && BOARD_ID.test(id) ? (e: BoardEvent) => publish(id, e) : undefined;
+            })(),
             log,
           });
           sessions.add(session);

@@ -16,6 +16,13 @@ export type Incoming =
   | { type: 'error'; description: string }
   | { type: 'info'; [k: string]: unknown };
 
+/** Live events for the case board on the web page (browser calls). */
+export type BoardEvent =
+  | { type: 'speaker'; who: string; id: string }
+  | { type: 'line'; who: string; text: string }
+  | { type: 'lead'; id: string; label: string }
+  | { type: 'verdict'; verdict: Verdict; reveal: string; share: string };
+
 export type Verdict = {
   caseId: string;
   accused: string;
@@ -43,6 +50,9 @@ export interface SessionOpts {
   maxCallMs?: number;
   /** Say a short in-character filler if the model hasn't started after this long (0 = never). */
   fillerMs?: number;
+  /** Check on a silent caller after this long, and hang up after twice that (0 = never). */
+  idleMs?: number;
+  onEvent?: (e: BoardEvent) => void;
   log?: (...a: unknown[]) => void;
 }
 
@@ -81,6 +91,9 @@ export class CallSession {
   readonly timesCalled = new Map<string, number>();
   hintsGiven = 0;
   verdict: Verdict | null = null;
+  readonly leads = new Set<string>();
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleStrikes = 0;
   private ac: AbortController | null = null;
   private lastLine = '';
   private startedAt: number;
@@ -99,6 +112,7 @@ export class CallSession {
 
   /** Feed one Conversation Relay message. Work is serialised so turns never overlap. */
   handle(msg: Incoming) {
+    if (msg.type === 'prompt' || msg.type === 'dtmf' || msg.type === 'interrupt') { if (this.idleTimer) clearTimeout(this.idleTimer); }
     if (msg.type === 'interrupt') return this.onInterrupt(msg.utteranceUntilInterrupt ?? '');
     if (msg.type === 'prompt' || msg.type === 'dtmf') this.ac?.abort(); // the caller moved on: stop talking
     this.queue = this.queue.then(() => this.dispatch(msg)).catch((e) => this.o.log('session error', e));
@@ -112,6 +126,10 @@ export class CallSession {
     switch (msg.type) {
       case 'setup':
         this.callSid = msg.callSid; this.from = msg.from;
+        // Conversation Relay speaks the briefing itself (welcomeGreeting); show it on the board too.
+        this.emit({ type: 'speaker', who: this.kase.sergeant.name, id: 'desk' });
+        this.emit({ type: 'line', who: this.kase.sergeant.name, text: this.kase.briefing });
+        this.armIdle();
         return;
       case 'prompt':
         if (msg.last === false || !msg.voicePrompt?.trim()) return;
@@ -157,6 +175,8 @@ export class CallSession {
   }
 
   private async onSpeech(text: string) {
+    this.idleStrikes = 0;
+    this.emit({ type: 'line', who: 'You', text });
     const move = this.route(text);
     if (move && this.mode === 'suspect' && this.current) this.heard(this.current).push(`Detective: ${text}`);
     if (move) { this.turns(this.key()).push({ role: 'user', text }); return move(); }
@@ -168,6 +188,7 @@ export class CallSession {
   }
 
   private async onDigit(d: string) {
+    this.idleStrikes = 0;
     const n = Number(d);
     if (d === '0') return this.mode === 'desk' ? this.say(BACK_AT_DESK[0]) : this.toDesk();
     if (d === '9') return this.startAccusation();
@@ -184,9 +205,45 @@ export class CallSession {
   }
 
   // ---------- output ----------
+  private speaker() { return this.mode === 'suspect' && this.current ? this.current.short : this.kase.sergeant.name; }
+  private emit(e: BoardEvent) { try { this.o.onEvent?.(e); } catch { /* never break a call for the board */ } }
+
+  private checkLeads(who: string, text: string) {
+    const t = ` ${text.toLowerCase()} `;
+    for (const l of this.kase.leads ?? []) {
+      if (l.who !== who || this.leads.has(l.id)) continue;
+      if (l.all.every((group) => group.some((w) => t.includes(w.toLowerCase())))) {
+        this.leads.add(l.id);
+        this.emit({ type: 'lead', id: l.id, label: l.label });
+      }
+    }
+  }
+
+  /** After the line is spoken, wait; if the caller says nothing, check on them, then hang up gently. */
+  private armIdle() {
+    if (!this.o.idleMs) return;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      if (this.mode === 'verdict' || this.mode === 'ended') return;
+      this.idleStrikes++;
+      if (this.idleStrikes >= 3) {
+        this.mode = 'verdict';
+        if (this.current) this.setVoice(this.kase.sergeant.voice);
+        const line = "Line's gone quiet, detective. I'll hang up for now. Call back any time today.";
+        this.say(line);
+        this.o.setTimer(() => { this.mode = 'ended'; this.o.send({ type: 'end', handoffData: '{"idle":true}' }); }, line.length * this.o.msPerChar + 1500);
+        return;
+      }
+      this.say(this.mode === 'suspect' ? 'Hello? Are you still there?' : 'Still there, detective? Say a name, or press 1, 2 or 3.');
+    }, this.o.idleMs);
+    (this.idleTimer as unknown as { unref?: () => void }).unref?.();
+  }
+
   private say(text: string) {
     this.o.send({ type: 'text', token: text, last: true });
     this.lastLine = text;
+    if (text) this.emit({ type: 'line', who: this.speaker(), text });
+    this.armIdle();
   }
 
   private setVoice(v: Voice) {
@@ -262,7 +319,12 @@ export class CallSession {
     if (spoken) {
       this.turns(k).push({ role: 'assistant', text: spoken });
       this.lastLine = spoken;
-      if (this.mode === 'suspect' && this.current) this.heard(this.current).push(`${this.current.name}: ${spoken}`);
+      if (this.mode === 'suspect' && this.current) {
+        this.heard(this.current).push(`${this.current.name}: ${spoken}`);
+        this.checkLeads(this.current.id, spoken);
+      }
+      this.emit({ type: 'line', who: this.speaker(), text: spoken });
+      this.armIdle();
     }
     if (call) await this.runTool(call, !!spoken);
   }
@@ -294,6 +356,7 @@ export class CallSession {
     else if (this.mode === 'suspect' && this.current) this.heard(this.current).push('(The call ended.)');
     this.mode = 'suspect';
     this.current = s;
+    this.emit({ type: 'speaker', who: s.short, id: s.id });
     const n = (this.timesCalled.get(s.id) ?? 0) + 1;
     this.timesCalled.set(s.id, n);
     this.o.send({ type: 'play', source: `${this.o.baseUrl}/audio/ring.mp3`, interruptible: false });
@@ -311,6 +374,7 @@ export class CallSession {
     this.mode = 'desk';
     this.current = null;
     this.setVoice(this.kase.sergeant.voice);
+    this.emit({ type: 'speaker', who: this.kase.sergeant.name, id: 'desk' });
     const line = BACK_AT_DESK[Math.floor(this.o.now() / 1000) % BACK_AT_DESK.length];
     this.turns('desk').push({ role: 'user', text: '(The detective is back on the line with you after a call.)' }, { role: 'assistant', text: line });
     this.say(line);
@@ -321,9 +385,18 @@ export class CallSession {
     if (this.current) this.heard(this.current).push('(The call ended.)');
     this.mode = 'accuse';
     this.current = null;
+    this.emit({ type: 'speaker', who: this.kase.sergeant.name, id: 'desk' });
     const line = 'Right then, detective. Who did it, and what gave them away?';
     this.turns('accuse').push({ role: 'user', text: '(The detective says they are ready to name the culprit.)' }, { role: 'assistant', text: line });
     this.say(line);
+  }
+
+  /** A spoiler-free result to share, Wordle style. */
+  shareText() {
+    const v = this.verdict;
+    if (!v) return '';
+    const stars = v.correct ? '★'.repeat(v.stars) + '☆'.repeat(3 - v.stars) : '✗ wrong suspect';
+    return `Dial-a-Mystery #${this.kase.number} ${stars}\n${v.calls} call${v.calls === 1 ? '' : 's'} · ${v.minutes} min · ${this.leads.size}/${(this.kase.leads ?? []).length} leads`;
   }
 
   private timeUp() {
@@ -373,6 +446,7 @@ export class CallSession {
     const speech = `${head} ${this.kase.solution.reveal} ${tail}`;
     this.say(speech);
     this.o.onVerdict?.(this.verdict, this.callSid, this.from);
+    this.emit({ type: 'verdict', verdict: this.verdict, reveal: this.kase.solution.reveal, share: this.shareText() });
     this.o.setTimer(() => {
       this.mode = 'ended';
       this.o.send({ type: 'end', handoffData: JSON.stringify(this.verdict) });

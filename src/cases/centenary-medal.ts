@@ -134,6 +134,12 @@ export const centenaryMedal: Case = {
       "He'd pinched the spare key before dinner, slipped in through the French doors, and pocketed the medal. His estate's mortgaged to the hilt, and a collector had offered forty thousand pounds. " +
       "We found it in his overcoat in the cloakroom, wrapped in a handkerchief. Oh, and young Danny's off to coach Kingsmere. Peggy says she always knew.",
   },
+  leads: [
+    { id: 'weather', who: 'rupert', label: 'Sir Rupert says it was a clear, starry night at 8:15. It was pouring from 8:10.', all: [['star', 'clear', 'lovely evening', 'beautiful evening', 'dry']] },
+    { id: 'cigar', who: 'peggy', label: 'Peggy smelled fresh cigar smoke outside the trophy room at about 8:20.', all: [['cigar', 'smoke'], ['trophy', 'corridor', 'door']] },
+    { id: 'only', who: 'peggy', label: 'Sir Rupert is the only cigar smoker at the club.', all: [['rupert'], ['only'], ['cigar']] },
+    { id: 'kingsmere', who: 'danny', label: "Danny's private call: rival club Kingsmere offered him a job.", all: [['kingsmere']] },
+  ],
   hints: [
     'It was pouring from ten past eight. Check everyone\'s story against the weather.',
     'Ask who left the dining hall, when, and what they saw or noticed on the way.',

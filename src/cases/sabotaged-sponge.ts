@@ -149,6 +149,12 @@ export const sabotagedSponge: Case = {
       "Not out of spite. A thirteenth win would have made Edna Patron for life, and he'd secretly booked a cruise to Italy for their fortieth anniversary. " +
       "He wanted her to lose, just once. Edna's forgiven him, by the way. She's taking the cruise, and the Reverend is running the show next year. On a diet.",
   },
+  leads: [
+    { id: 'salt', who: 'gerald', label: 'Gerald said "salt". Nobody had told him it was salt.', all: [['salt']] },
+    { id: 'seen', who: 'priya', label: 'Priya saw Gerald behind the cake tent at about five to one, with a chip-van bag.', all: [['gerald'], ['tent', 'bag']] },
+    { id: 'vicar', who: 'finch', label: 'The vicar sneaked back into the tent at 12:40 for a slice of cake.', all: [['12:40', 'twelve-forty', 'twelve forty', 'twenty to one', 'went back', 'popped back', 'pop back', 'sneak', 'nipped back'], ['cake', 'slice', 'walnut', 'tent']] },
+    { id: 'flap', who: 'finch', label: 'The back flap of the cake tent was unlaced at 12:40.', all: [['flap'], ['unlaced', 'undone', 'open', 'flapping', 'loose']] },
+  ],
   hints: [
     "Remember: only we know it was salt. Listen for anyone who says it.",
     'Ask each of them where they were between twelve and half past one, and whether they saw anyone near the tent.',

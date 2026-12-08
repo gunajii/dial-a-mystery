@@ -310,3 +310,69 @@ test('a filler is not repeated when the model opens with the same word', async (
     assert.doesNotMatch(said(), /Well\.\.\. Well/);
   } finally { s.kase.suspects[2].fillers = ['Hmm...', 'Well...', 'Er...', 'Ah...']; }
 });
+
+test('the case board gets speakers, lines, leads and a spoiler-free share line', async () => {
+  const events: { type: string; [k: string]: unknown }[] = [];
+  const { s, timers } = session({ onEvent: (e) => events.push(e) });
+  await s.handle({ type: 'dtmf', digit: '3' });
+  await s.handle({ type: 'prompt', voicePrompt: 'What do you think happened to the cake?', last: true });
+  await s.handle({ type: 'prompt', voicePrompt: 'Thanks, bye', last: true });
+  await s.handle({ type: 'dtmf', digit: '2' });
+  await s.handle({ type: 'prompt', voicePrompt: 'Did you see anyone near the tent?', last: true });
+  await s.handle({ type: 'dtmf', digit: '9' });
+  await s.handle({ type: 'prompt', voicePrompt: 'Gerald, he said salt and Priya saw him', last: true });
+  timers.forEach((f) => f());
+  assert.ok(events.some((e) => e.type === 'speaker' && e.id === 'gerald'));
+  assert.ok(events.some((e) => e.type === 'line' && e.who === 'You'));
+  assert.deepEqual(events.filter((e) => e.type === 'lead').map((e) => e.id), ['salt', 'seen']);
+  const v = events.find((e) => e.type === 'verdict') as { share: string } | undefined;
+  assert.match(v!.share, /Dial-a-Mystery #1 ★★★\n2 calls · \d+ min · 2\/4 leads/);
+  assert.doesNotMatch(v!.share, /Gerald|salt/i, 'the share line has no spoilers');
+});
+
+test('every lead belongs to a real character, and the leads check innocents', () => {
+  for (const c of CASES) {
+    for (const l of c.leads ?? []) assert.ok(c.suspects.some((s) => s.id === l.who), `${c.id}: lead ${l.id} names a suspect`);
+    assert.ok((c.leads ?? []).length >= 3, `${c.id}: at least three leads`);
+  }
+});
+
+test('a silent caller is checked on, then the call ends politely', async () => {
+  const { s, said, out } = session({ idleMs: 20 });
+  await s.handle({ type: 'dtmf', digit: '1' });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.match(said(), /Are you still there\?/);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.match(said(), /Line's gone quiet/);
+  assert.equal(s.mode, 'verdict');
+  assert.ok(out.some((m) => m.type === 'language' && m.voice === kase.sergeant.voice.voice));
+});
+
+test('server: a browser call gets its own live board', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'dam-'));
+  const browserCreds = { accountSid: 'AC' + 'a'.repeat(32), apiKeySid: 'SK' + 'b'.repeat(32), apiKeySecret: 'x', appSid: 'AP' + 'c'.repeat(32) };
+  const probe = makeApp({ llm: fakeLlm(), publicUrl: 'http://127.0.0.1', log: () => {}, dataDir });
+  probe.server.listen(0); await once(probe.server, 'listening');
+  const port = (probe.server.address() as { port: number }).port; probe.server.close();
+  const base = `http://127.0.0.1:${port}`;
+  const { server } = makeApp({ llm: fakeLlm(), publicUrl: base, log: () => {}, dataDir, browser: browserCreds });
+  server.listen(port); await once(server, 'listening');
+  try {
+    const { token, board } = await (await fetch(base + '/api/token', { method: 'POST' })).json();
+    assert.ok(token.split('.').length === 3 && /^detective-/.test(board));
+    const twiml = await (await fetch(base + '/voice', { method: 'POST', body: new URLSearchParams({ CallSid: 'CAb', From: 'client:' + board }).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } })).text();
+    assert.match(twiml, new RegExp(`<Parameter name="board" value="${board}"`));
+    assert.equal((await fetch(base + '/api/board?id=detective-nope00')).status, 404);
+    const sse = await fetch(base + '/api/board?id=' + board);
+    const reader = sse.body!.getReader();
+    const ws = new WebSocket(base.replace('http', 'ws') + '/relay');
+    await once(ws, 'open');
+    ws.send(JSON.stringify({ type: 'setup', callSid: 'CAb', from: 'client:' + board, customParameters: { caseId: 'sabotaged-sponge', board } }));
+    ws.send(JSON.stringify({ type: 'dtmf', digit: '3' }));
+    let text = '';
+    for (let i = 0; i < 20 && !text.includes('"gerald"'); i++) text += new TextDecoder().decode((await reader.read()).value);
+    assert.match(text, /"type":"speaker","who":"Gerald","id":"gerald"/);
+    assert.match(text, /Detective, Sergeant Pike here/, 'the briefing shows on the board');
+    ws.close(); await reader.cancel();
+  } finally { server.close(); }
+});

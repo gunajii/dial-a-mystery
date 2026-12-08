@@ -132,6 +132,13 @@ export const silentStradivarius: Case = {
       "And Clive saw him outside the principal's study at twenty to four, case in hand. Toby took the key while the office was empty, and recorded his Berlin audition on the Strad in the organ loft. " +
       "It's safe in his basement locker. The principal heard the recording, by the way. She says it's the best he's ever played. He's still suspended. And Clive's horse came last.",
   },
+  leads: [
+    { id: 'scales', who: 'ada', label: 'Ada heard perfect, identical scales from Room 4. Toby always fumbles them.', all: [['perfect', 'flawless', 'identical', 'same way', 'exact same'], ['scale', 'b-flat', 'b flat']] },
+    { id: 'recording', who: 'ada', label: 'Ada: "It sounded like a recording."', all: [['recording']] },
+    { id: 'office', who: 'ada', label: 'The school office was empty at about 3:20.', all: [['office'], ['empty', 'nobody', 'no one', 'light was off', 'dark']] },
+    { id: 'betting', who: 'clive', label: 'Clive was at the betting shop from 3:05 to 3:40, not in the office.', all: [['betting', 'bookie', 'horse', 'kempton']] },
+    { id: 'seen', who: 'clive', label: "Clive saw Toby leaving the principal's study at 3:40 with a violin case.", all: [['toby'], ['study', 'violin case']] },
+  ],
   hints: [
     'Someone has an alibi you can hear. Ask what people heard in the practice-room corridor.',
     'The office should never have been empty. Ask Clive where he really was, and what he saw when he came back.',

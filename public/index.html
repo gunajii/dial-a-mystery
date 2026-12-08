@@ -52,11 +52,31 @@ button { font: inherit; cursor: pointer; border: 0; border-radius: 999px; }
 .extra { display: none; justify-content: center; gap: 10px; margin-top: 12px; }
 .extra.on { display: flex; }
 .extra button { background: transparent; border: 2px solid var(--ink); color: var(--ink); padding: 8px 16px; font-weight: 600; }
-.how { margin-top: 28px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.how { margin-top: 28px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .how div { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 8px; padding: 14px; }
 .how h3 { font-family: 'Special Elite', monospace; font-weight: 400; margin: 0 0 6px; color: var(--brass); }
 .how p { margin: 0; color: #cfd8d2; line-height: 1.45; }
 .stats { text-align: center; color: #b9c7bf; margin-top: 18px; font-size: 15px; }
+.board { display: none; margin-top: 18px; border-top: 2px solid var(--line); padding-top: 14px; }
+.board.on { display: block; }
+.online { display: inline-flex; align-items: center; gap: 8px; font-family: 'Special Elite', monospace; font-size: 17px; }
+.online i { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(47,125,79,.2); animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(47,125,79,.05); } }
+.captions { margin: 12px 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; font-size: 16px; line-height: 1.4; }
+.captions p { margin: 0; }
+.captions b { font-weight: 700; }
+.captions .you { color: var(--muted); }
+.leads { display: grid; gap: 8px; }
+.leads h3 { font-family: 'Special Elite', monospace; font-weight: 400; margin: 6px 0 2px; font-size: 18px; }
+.lead { background: #fff8df; border-left: 4px solid var(--stamp); padding: 8px 10px; border-radius: 4px; animation: drop .5s ease-out; font-size: 15px; }
+.lead small { display: block; color: var(--stamp); font-family: 'Special Elite', monospace; letter-spacing: 1px; }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px) rotate(-1deg); } to { opacity: 1; transform: none; } }
+.result { display: none; margin-top: 14px; text-align: center; }
+.result.on { display: block; }
+.result .stars { font-size: 40px; color: var(--brass); letter-spacing: 4px; }
+.result pre { white-space: pre-wrap; font-family: 'Special Elite', monospace; background: rgba(0,0,0,.05); padding: 10px; border-radius: 6px; }
+.result button { background: var(--ink); color: var(--paper); padding: 10px 18px; font-weight: 700; }
+.suspects li.live .key { background: var(--ok); color: white; border-color: var(--ok); }
 footer { text-align: center; color: #8ea197; font-size: 13px; margin-top: 34px; line-height: 1.6; }
 footer a { color: #b9c7bf; }
 @media (max-width: 480px) { .file { padding: 24px 16px 18px; } .stamp { font-size: 11px; top: 12px; right: 10px; } h2 { padding-right: 70px; } }
@@ -81,6 +101,16 @@ footer a { color: #b9c7bf; }
     <div class="status" id="status"></div>
     <div class="pad" id="pad"></div>
     <div class="extra" id="extra"><button id="mute">Mute</button></div>
+    <div class="board" id="board">
+      <div class="online"><i></i><span id="online">On the line: Sergeant Pike</span></div>
+      <div class="captions" id="captions" aria-live="polite"></div>
+      <div class="leads" id="leads"></div>
+      <div class="result" id="result">
+        <div class="stars" id="stars"></div>
+        <pre id="share"></pre>
+        <button id="copy">Copy result</button>
+      </div>
+    </div>
   </section>
 
   <p class="stats" id="stats"></p>
@@ -101,7 +131,43 @@ footer a { color: #b9c7bf; }
 <script src="/public/twilio-voice-2.18.5.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-let device = null, call = null, muted = false, today = null;
+let device = null, call = null, muted = false, today = null, events = null;
+
+function line(who, text) {
+  const p = document.createElement('p');
+  if (who === 'You') p.className = 'you';
+  p.innerHTML = '<b></b> <span></span>';
+  p.querySelector('b').textContent = who + ':';
+  p.querySelector('span').textContent = text;
+  $('captions').appendChild(p);
+  $('captions').scrollTop = $('captions').scrollHeight;
+}
+
+function listen(id) {
+  if (events) events.close();
+  $('captions').innerHTML = ''; $('leads').innerHTML = ''; $('result').classList.remove('on');
+  $('board').classList.add('on');
+  events = new EventSource('/api/board?id=' + encodeURIComponent(id));
+  events.onmessage = (m) => {
+    const e = JSON.parse(m.data);
+    if (e.type === 'speaker') {
+      $('online').textContent = 'On the line: ' + e.who;
+      document.querySelectorAll('.suspects li').forEach((li, i) => li.classList.toggle('live', today.suspects[i] && today.suspects[i].name.includes(e.who.split(' ').pop())));
+    } else if (e.type === 'line') line(e.who, e.text);
+    else if (e.type === 'lead') {
+      if (!$('leads').children.length) $('leads').innerHTML = '<h3>Leads</h3>';
+      const d = document.createElement('div'); d.className = 'lead';
+      d.innerHTML = '<small>NEW LEAD</small><span></span>'; d.querySelector('span').textContent = e.label;
+      $('leads').appendChild(d);
+    } else if (e.type === 'verdict') {
+      $('stars').textContent = e.verdict.correct ? '★'.repeat(e.verdict.stars) + '☆'.repeat(3 - e.verdict.stars) : 'Case lost';
+      $('share').textContent = e.share + '\n' + location.origin;
+      $('result').classList.add('on');
+    }
+  };
+}
+
+$('copy').onclick = () => navigator.clipboard.writeText($('share').textContent).then(() => { $('copy').textContent = 'Copied!'; });
 
 function setStatus(t) { $('status').textContent = t; }
 
@@ -114,6 +180,7 @@ async function load() {
   $('suspects').innerHTML = '';
   for (const s of today.suspects) {
     const li = document.createElement('li');
+    li.dataset.key = s.key;
     li.innerHTML = `<div class="key">${s.key}</div><div><b></b><span></span></div>`;
     li.querySelector('b').textContent = s.name;
     li.querySelector('span').textContent = s.role;
@@ -153,6 +220,7 @@ $('call').onclick = async () => {
     const r = await fetch('/api/token', { method: 'POST' });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || 'No line available.');
+    listen(j.board);
     if (!device) device = new Twilio.Device(j.token, { codecPreferences: ['opus', 'pcmu'], closeProtection: true });
     else device.updateToken(j.token);
     call = await device.connect();

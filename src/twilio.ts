@@ -17,7 +17,7 @@ export function validSignature(authToken: string, signature: string | undefined,
 export const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 /** The TwiML that answers a call: hand it to Conversation Relay with the sergeant's voice and the briefing. */
-export function answerTwiml(c: Case, o: { wsUrl: string; actionUrl: string; caseId?: string }) {
+export function answerTwiml(c: Case, o: { wsUrl: string; actionUrl: string; caseId?: string; board?: string }) {
   const v = c.sergeant.voice;
   const hints = [c.sergeant.name, ...c.suspects.flatMap((s) => [s.name.replace(/^the /, ''), s.short])].join(',');
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -27,7 +27,7 @@ export function answerTwiml(c: Case, o: { wsUrl: string; actionUrl: string; case
       ttsLanguage="${v.lang ?? 'en-GB'}" transcriptionLanguage="en-US" ttsProvider="${v.provider}" voice="${xml(v.voice)}"
       transcriptionProvider="Deepgram" interruptible="any" dtmfDetection="true" hints="${xml(hints)}">
       <Language code="${v.lang ?? 'en-GB'}" ttsProvider="${v.provider}" voice="${xml(v.voice)}" />
-      <Parameter name="caseId" value="${xml(o.caseId ?? c.id)}" />
+      <Parameter name="caseId" value="${xml(o.caseId ?? c.id)}" />${o.board ? `\n      <Parameter name="board" value="${xml(o.board)}" />` : ''}
     </ConversationRelay>
   </Connect>
 </Response>`;

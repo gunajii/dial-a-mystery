@@ -136,6 +136,13 @@ export const nightSleeper: Case = {
       "He'd slid the bolt open before dinner, checked his aunt was safely in the lounge car, then walked straight through into her room. He owed a very unpleasant man thirty thousand pounds. " +
       "The brooch was sewn into his overcoat lining. Lady Ottoline has paid his debt, and put him on dishwashing duty for Christmas. And Harriet's next novel is about a sleeper train. Funny, that.",
   },
+  leads: [
+    { id: 'seen', who: 'harriet', label: 'Harriet saw a young man in a blue silk dressing gown slip into Room 8 at about 1:10.', all: [['room 8', 'room eight'], ['dressing gown', 'silk', 'young man']] },
+    { id: 'gown', who: 'fergus', label: "Julian's dressing gown is blue silk.", all: [['blue'], ['silk']] },
+    { id: 'gown', who: 'julian', label: "Julian's dressing gown is blue silk.", all: [['blue'], ['silk']] },
+    { id: 'nap', who: 'fergus', label: 'The steward was napping in Room 12 when the brooch went.', all: [['nap', 'asleep', 'doze', 'kip', 'sleep'], ['12', 'twelve']] },
+    { id: 'notebook', who: 'harriet', label: "Harriet's notebook plots a jewel theft on a sleeper train. For her novel, she says.", all: [['novel', 'book'], ['theft', 'jewel', 'stolen']] },
+  ],
   hints: [
     'Nobody used the master key. Think about that connecting door, and who was on the other side of it.',
     'Ask everyone what they saw or heard in the night, and who was where at about ten past one.',
