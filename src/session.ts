@@ -76,7 +76,7 @@ export class CallSession {
   readonly o: Required<Pick<SessionOpts, 'now' | 'msPerChar' | 'setTimer' | 'log'>> & SessionOpts;
 
   constructor(opts: SessionOpts) {
-    this.o = { now: Date.now, msPerChar: 65, setTimer: (fn, ms) => void setTimeout(fn, ms).unref(), log: () => {}, ...opts };
+    this.o = { now: Date.now, msPerChar: 65, setTimer: (fn, ms) => { const h = setTimeout(fn, ms) as unknown as { unref?: () => void }; h.unref?.(); }, log: () => {}, ...opts };
     this.startedAt = this.o.now();
     this.turns('desk').push({ role: 'assistant', text: this.o.kase.briefing });
     this.lastLine = this.o.kase.briefing;

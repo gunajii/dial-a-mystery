@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { caseFor } from '../src/cases/index.ts';
 import { fakeLlm } from '../src/llm/fake.ts';
-import { geminiLlm } from '../src/llm/gemini.ts';
+import { geminiRest } from '../src/llm/gemini-rest.ts';
 import { CallSession, type Outgoing } from '../src/session.ts';
 
 const args = process.argv.slice(2);
@@ -17,7 +17,7 @@ const opt = (f: string) => { const i = args.indexOf(f); return i >= 0 ? args[i +
 const llm = flag('--fake')
   ? fakeLlm()
     : process.env.GEMINI_API_KEY
-      ? geminiLlm(process.env.GEMINI_API_KEY, process.env.LLM_MODEL ?? 'gemini-2.5-flash,gemini-2.5-flash-lite')
+      ? geminiRest(process.env.GEMINI_API_KEY, process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite')
       : fakeLlm();
 
 const kase = caseFor(new Date(), opt('--case'));

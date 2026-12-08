@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { caseFor } from './cases/index.ts';
-import { geminiLlm } from './llm/gemini.ts';
+import { geminiRest } from './llm/gemini-rest.ts';
 import type { Llm } from './llm/types.ts';
 import { CallSession, type Incoming, type Verdict } from './session.ts';
 import { afterTwiml, answerTwiml, validSignature } from './twilio.ts';
@@ -119,7 +119,7 @@ export function makeApp(o: AppOpts) {
 }
 
 function llmFromEnv(): Llm {
-  return geminiLlm(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-2.5-flash,gemini-2.5-flash-lite');
+  return geminiRest(process.env.GEMINI_API_KEY ?? '', process.env.LLM_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
