@@ -39,6 +39,8 @@ export interface SessionOpts {
   msPerChar?: number;
   setTimer?: (fn: () => void, ms: number) => void;
   onVerdict?: (v: Verdict, callSid: string, from?: string) => void;
+  /** Hard stop for one call, to protect the phone credit. */
+  maxCallMs?: number;
   log?: (...a: unknown[]) => void;
 }
 
@@ -78,6 +80,7 @@ export class CallSession {
   constructor(opts: SessionOpts) {
     this.o = { now: Date.now, msPerChar: 65, setTimer: (fn, ms) => { const h = setTimeout(fn, ms) as unknown as { unref?: () => void }; h.unref?.(); }, log: () => {}, ...opts };
     this.startedAt = this.o.now();
+    if (this.o.maxCallMs) this.o.setTimer(() => this.timeUp(), this.o.maxCallMs);
     this.turns('desk').push({ role: 'assistant', text: this.o.kase.briefing });
     this.lastLine = this.o.kase.briefing;
   }
@@ -255,6 +258,16 @@ export class CallSession {
     const line = 'Right then, detective. Who did it, and what gave them away?';
     this.turns('accuse').push({ role: 'user', text: '(The detective says they are ready to name the culprit.)' }, { role: 'assistant', text: line });
     this.say(line);
+  }
+
+  private timeUp() {
+    if (this.mode === 'verdict' || this.mode === 'ended') return;
+    this.ac?.abort();
+    if (this.mode === 'suspect') this.setVoice(this.kase.sergeant.voice);
+    this.mode = 'verdict';
+    const line = "Detective, Pike here. I'm afraid the Chief wants this line back. Call again and pick up where your instincts lead you. Goodbye for now.";
+    this.say(line);
+    this.o.setTimer(() => { this.mode = 'ended'; this.o.send({ type: 'end', handoffData: '{"timeout":true}' }); }, line.length * this.o.msPerChar + 1500);
   }
 
   private async judge(reasoning: string) {

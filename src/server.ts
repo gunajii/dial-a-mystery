@@ -7,7 +7,8 @@ import { caseFor } from './cases/index.ts';
 import { geminiRest } from './llm/gemini-rest.ts';
 import type { Llm } from './llm/types.ts';
 import { CallSession, type Incoming, type Verdict } from './session.ts';
-import { afterTwiml, answerTwiml, validSignature } from './twilio.ts';
+import { Limiter, voiceToken } from './token.ts';
+import { afterTwiml, answerTwiml, validSignature, xml } from './twilio.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -18,6 +19,10 @@ export interface AppOpts {
   caseOverride?: string;
   dataDir?: string;
   log?: (...a: unknown[]) => void;
+  /** For calling from the web page (Twilio Voice JS SDK). */
+  browser?: { accountSid: string; apiKeySid: string; apiKeySecret: string; appSid: string };
+  phoneNumber?: string;
+  limits?: { perCallerPerDay: number; callsPerDay: number; maxCallMinutes: number };
 }
 
 function readBody(req: IncomingMessage) {
@@ -34,6 +39,22 @@ export function makeApp(o: AppOpts) {
   const wsUrl = base.replace(/^http/, 'ws') + '/relay';
   const dataDir = o.dataDir ?? join(ROOT, 'data');
   const sessions = new Set<CallSession>();
+  const limits = o.limits ?? { perCallerPerDay: 6, callsPerDay: 60, maxCallMinutes: 15 };
+  const limiter = new Limiter(limits.perCallerPerDay, limits.callsPerDay);
+
+  const todayStats = () => {
+    const c = caseFor(new Date(), o.caseOverride);
+    let played = 0, solved = 0;
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      for (const l of readFileSync(join(dataDir, 'verdicts.jsonl'), 'utf8').split('\n')) {
+        if (!l.trim()) continue;
+        const v = JSON.parse(l);
+        if (v.caseId === c.id && String(v.at).startsWith(day)) { played++; if (v.correct && v.proofs?.length) solved++; }
+      }
+    } catch { /* no verdicts yet */ }
+    return { number: c.number, title: c.title, suspects: c.suspects.map((s, i) => ({ key: i + 1, name: s.name.replace(/^the /, 'The '), role: s.role })), played, solved, phone: o.phoneNumber ?? null, browserCalls: !!o.browser };
+  };
 
   const saveVerdict = (v: Verdict, callSid: string) => {
     try {
@@ -51,6 +72,15 @@ export function makeApp(o: AppOpts) {
     const url = new URL(req.url ?? '/', base);
     try {
       if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, 'text/plain', 'ok');
+      if (req.method === 'GET' && url.pathname === '/api/today') return send(res, 200, 'application/json', JSON.stringify(todayStats()));
+      if (req.method === 'POST' && url.pathname === '/api/token') {
+        if (!o.browser) return send(res, 404, 'application/json', JSON.stringify({ error: 'Browser calling is not set up.' }));
+        const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '?').split(',')[0].trim();
+        const ok = limiter.take('web:' + ip);
+        if (!ok.ok) return send(res, 429, 'application/json', JSON.stringify({ error: ok.reason }));
+        const token = voiceToken({ ...o.browser, identity: 'detective-' + Math.random().toString(36).slice(2, 8) });
+        return send(res, 200, 'application/json', JSON.stringify({ token }));
+      }
       if (req.method === 'GET' && url.pathname === '/audio/ring.mp3') return send(res, 200, 'audio/mpeg', readFileSync(join(ROOT, 'public/ring.mp3')));
       if (req.method === 'POST' && (url.pathname === '/voice' || url.pathname === '/after')) {
         const params = Object.fromEntries(new URLSearchParams(await readBody(req)));
@@ -59,6 +89,11 @@ export function makeApp(o: AppOpts) {
           return send(res, 403, 'text/plain', 'forbidden');
         }
         if (url.pathname === '/voice') {
+          // Browser calls already passed the limiter when they got their token.
+          if (!String(params.From ?? '').startsWith('client:')) {
+            const ok = limiter.take('tel:' + (params.From ?? '?'));
+            if (!ok.ok) return send(res, 200, 'text/xml', `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Polly.Amy-Neural">${xml(ok.reason)}</Say><Hangup/></Response>`);
+          }
           const c = caseFor(new Date(), o.caseOverride ?? url.searchParams.get('case') ?? undefined);
           log('call', params.CallSid, 'from', params.From, 'case', c.id);
           return send(res, 200, 'text/xml', answerTwiml(c, { wsUrl, actionUrl: base + '/after', caseId: c.id }));
@@ -69,7 +104,8 @@ export function makeApp(o: AppOpts) {
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname.startsWith('/public/'))) {
         const f = url.pathname === '/' ? 'index.html' : url.pathname.slice(8);
         const p = join(ROOT, 'public', f.replace(/\.\./g, ''));
-        if (existsSync(p)) return send(res, 200, f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream', readFileSync(p));
+        const type = f.endsWith('.html') ? 'text/html; charset=utf-8' : f.endsWith('.js') ? 'text/javascript' : f.endsWith('.svg') ? 'image/svg+xml' : f.endsWith('.mp3') ? 'audio/mpeg' : 'application/octet-stream';
+        if (existsSync(p)) return send(res, 200, type, readFileSync(p));
       }
       send(res, 404, 'text/plain', 'not found');
     } catch (e) {
@@ -101,6 +137,7 @@ export function makeApp(o: AppOpts) {
             baseUrl: base,
             send: (m) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); },
             onVerdict: (v, sid) => saveVerdict(v, sid),
+            maxCallMs: limits.maxCallMinutes * 60000,
             log,
           });
           sessions.add(session);
@@ -125,6 +162,10 @@ function llmFromEnv(): Llm {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number(process.env.PORT ?? 8080);
   const llm = llmFromEnv();
-  const { server } = makeApp({ llm, publicUrl: process.env.PUBLIC_URL ?? `http://localhost:${port}`, authToken: process.env.TWILIO_AUTH_TOKEN, caseOverride: process.env.CASE });
+  const e = process.env;
+  const browser = e.TWILIO_ACCOUNT_SID && e.TWILIO_API_KEY_SID && e.TWILIO_API_KEY_SECRET && e.TWILIO_TWIML_APP_SID
+    ? { accountSid: e.TWILIO_ACCOUNT_SID, apiKeySid: e.TWILIO_API_KEY_SID, apiKeySecret: e.TWILIO_API_KEY_SECRET, appSid: e.TWILIO_TWIML_APP_SID }
+    : undefined;
+  const { server } = makeApp({ llm, publicUrl: e.PUBLIC_URL ?? `http://localhost:${port}`, authToken: e.TWILIO_AUTH_TOKEN, caseOverride: e.CASE, browser, phoneNumber: e.PHONE_NUMBER });
   server.listen(port, () => console.log(`Dial-a-Mystery on :${port} using ${llm.name}`));
 }

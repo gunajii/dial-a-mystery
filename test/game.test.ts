@@ -193,3 +193,52 @@ test('server: signed requests only, and a call over a real websocket', async () 
     app.server.close();
   }
 });
+
+test('browser access token matches the official library format', async () => {
+  const { voiceToken, Limiter } = await import('../src/token.ts');
+  const opts = { accountSid: 'AC' + 'a'.repeat(32), apiKeySid: 'SK' + 'b'.repeat(32), apiKeySecret: 'shh', appSid: 'AP' + 'c'.repeat(32), identity: 'detective-1' };
+  const ours = voiceToken({ ...opts, now: 1_800_000_000_000 });
+  const [h, p, sig] = ours.split('.');
+  const dec = (s: string) => JSON.parse(Buffer.from(s, 'base64url').toString());
+  const { createHmac } = await import('node:crypto');
+  assert.equal(sig, createHmac('sha256', 'shh').update(`${h}.${p}`).digest('base64url'));
+  const AccessToken = twilio.jwt.AccessToken;
+  const t = new AccessToken(opts.accountSid, opts.apiKeySid, opts.apiKeySecret, { identity: opts.identity, ttl: 600 });
+  t.addGrant(new AccessToken.VoiceGrant({ outgoingApplicationSid: opts.appSid, incomingAllow: false }));
+  const official = t.toJwt().split('.');
+  assert.deepEqual(dec(h), dec(official[0]));
+  const a = dec(p), b = dec(official[1]);
+  assert.deepEqual(a.grants, b.grants);
+  assert.equal(a.iss, b.iss); assert.equal(a.sub, b.sub);
+  assert.equal(a.exp - a.iat, 600);
+
+  const lim = new Limiter(2, 3);
+  assert.ok(lim.take('x', 0).ok); assert.ok(lim.take('x', 1).ok); assert.ok(!lim.take('x', 2).ok);
+  assert.ok(lim.take('y', 3).ok); assert.ok(!lim.take('z', 4).ok, 'global cap');
+  assert.ok(lim.take('z', 86_400_010).ok, 'resets after a day');
+});
+
+test('a call is cut off politely at the time limit', async () => {
+  const { s, timers, said, out } = session({ maxCallMs: 15 * 60000 });
+  await s.handle({ type: 'dtmf', digit: '3' });
+  timers[0]();
+  assert.match(said(), /Chief wants this line back/);
+  assert.ok(out.some((m) => m.type === 'language' && m.voice === kase.sergeant.voice.voice));
+  timers[timers.length - 1]();
+  assert.equal(out[out.length - 1].type, 'end');
+});
+
+test('the web page gets today\'s case without spoilers', async () => {
+  const { server } = makeApp({ llm: fakeLlm(), publicUrl: 'http://127.0.0.1:0', log: () => {}, dataDir: mkdtempSync(join(tmpdir(), 'dam-')) });
+  server.listen(0); await once(server, 'listening');
+  const port = (server.address() as { port: number }).port;
+  try {
+    const j = await (await fetch(`http://127.0.0.1:${port}/api/today`)).json();
+    assert.equal(j.suspects.length, 3);
+    assert.equal(j.browserCalls, false);
+    const raw = JSON.stringify(j);
+    for (const c of CASES) assert.ok(!raw.includes(c.solution.reveal.slice(0, 30)));
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/token`, { method: 'POST' })).status, 404);
+    assert.match(await (await fetch(`http://127.0.0.1:${port}/`)).text(), /Dial-a-Mystery/);
+  } finally { server.close(); }
+});
