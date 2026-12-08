@@ -373,7 +373,7 @@ test('server: a browser call gets its own live board', async () => {
     let text = '';
     for (let i = 0; i < 20 && !text.includes('"gerald"'); i++) text += new TextDecoder().decode((await reader.read()).value);
     assert.match(text, /"type":"speaker","who":"Gerald","id":"gerald"/);
-    assert.match(text, /Detective, Sergeant Pike here/, 'the briefing shows on the board');
+    assert.match(text, /Pike here/, 'the briefing shows on the board');
     ws.close(); await reader.cancel();
   } finally { server.close(); }
 });
@@ -424,4 +424,35 @@ test('guessing proofs from the briefing earns no stars for proof', async () => {
   assert.equal(s.verdict?.correct, true);
   assert.deepEqual(s.verdict?.proofs, [], 'nothing was uncovered on this call');
   assert.equal(s.verdict?.stars, 1);
+});
+
+test('an anonymous tipster rings in once, pointing at a lead you have not found', async () => {
+  const events: { type: string; [k: string]: unknown }[] = [];
+  const { s, out, said, advance } = session({ onEvent: (e) => events.push(e) });
+  await s.handle({ type: 'dtmf', digit: '1' });
+  await s.handle({ type: 'dtmf', digit: '0' });
+  assert.match(said(), /press 9, or just tell me, when you know who did it/, 'first return to the desk teaches the 9 key');
+  assert.doesNotMatch(said(), /line two/, 'no tip in the first minutes');
+  advance(3 * 60000);
+  await s.handle({ type: 'dtmf', digit: '3' });
+  await s.handle({ type: 'prompt', voicePrompt: 'What do you think happened to the cake?', last: true }); // the salt lead
+  await s.handle({ type: 'dtmf', digit: '0' });
+  assert.match(said(), /call on line two/);
+  assert.match(said(), /Ask Priya Lal which way she walked/, 'the tip skips the lead already found (salt)');
+  assert.ok(out.some((m) => m.type === 'language' && m.voice === 'en-GB-Chirp3-HD-Enceladus'), 'the tipster has their own voice');
+  assert.ok(events.some((e) => e.type === 'speaker' && e.id === 'tip'));
+  const before = said().length;
+  await s.handle({ type: 'dtmf', digit: '2' });
+  await s.handle({ type: 'dtmf', digit: '0' });
+  assert.doesNotMatch(said().slice(before), /line two/, 'only one tip per call');
+});
+
+test('a detective with no leads after four minutes is offered a nudge', async () => {
+  const { s, said, advance } = session({ tipAfterMs: 1e9 });
+  await s.handle({ type: 'dtmf', digit: '1' });
+  await s.handle({ type: 'dtmf', digit: '0' });
+  advance(5 * 60000);
+  await s.handle({ type: 'dtmf', digit: '1' });
+  await s.handle({ type: 'dtmf', digit: '0' });
+  assert.match(said(), /Want a nudge\? Just say hint/);
 });

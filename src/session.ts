@@ -50,6 +50,8 @@ export interface SessionOpts {
   maxCallMs?: number;
   /** Say a short in-character filler if the model hasn't started after this long (0 = never). */
   fillerMs?: number;
+  /** The anonymous tip comes in when the detective returns to the desk after this long (default 2.5 minutes). */
+  tipAfterMs?: number;
   /** Check on a silent caller after this long, and hang up after twice that (0 = never). */
   idleMs?: number;
   onEvent?: (e: BoardEvent) => void;
@@ -67,6 +69,8 @@ const BACK_TO_DESK = /\b(back to (the )?(sergeant|desk|station|pike)|put me back
 const GOODBYE = /\b(goodbye|good bye|bye|that'?s all|that is all|no more questions|that'?s everything|i'?m done|hang up|thanks for your time)\b/;
 const ARREST = /\b(make an arrest|i know who did it|i know who it was|i'?m ready to (name|accuse|make)|ready to (name|accuse|make an arrest)|name the (culprit|thief)|i (want|would like|'d like) to (accuse|arrest|make an arrest|name)|i accuse|let me (accuse|arrest))\b/;
 const QUESTION = /^\s*(what|did|why|how|who|when|where|is|was|were|does|do|has|have|had|which|should|would|could|can you tell)\b/;
+
+const TIPSTER_VOICE: Voice = { provider: 'Google', voice: 'en-GB-Chirp3-HD-Enceladus', lang: 'en-GB' };
 
 const BACK_AT_DESK = ["Pike here. Who's next, detective?", "Back with me. Who do you want next?", "Pike again. Where to now?"];
 
@@ -96,6 +100,9 @@ export class CallSession {
   hintsGiven = 0;
   verdict: Verdict | null = null;
   readonly leads = new Set<string>();
+  private tipGiven = false;
+  private nudged = false;
+  private desks = 0;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private idleStrikes = 0;
   private ac: AbortController | null = null;
@@ -394,9 +401,35 @@ export class CallSession {
     this.current = null;
     this.setVoice(this.kase.sergeant.voice);
     this.emit({ type: 'speaker', who: this.kase.sergeant.name, id: 'desk' });
-    const line = BACK_AT_DESK[Math.floor(this.o.now() / 1000) % BACK_AT_DESK.length];
+    this.desks++;
+    const elapsed = this.o.now() - this.startedAt;
+    const tip = this.pickTip();
+    let line: string;
+    if (tip && !this.tipGiven && elapsed >= (this.o.tipAfterMs ?? 150000)) {
+      // A surprise only a phone call can do: someone rings in on line two.
+      this.tipGiven = true;
+      this.say("Hold on, detective. There's a call on line two. Anonymous. I'll put them through.");
+      this.o.send({ type: 'play', source: `${this.o.baseUrl}/audio/ring.mp3`, interruptible: false });
+      this.setVoice(TIPSTER_VOICE);
+      this.emit({ type: 'speaker', who: 'Anonymous caller', id: 'tip' });
+      this.say(tip.text);
+      this.emit({ type: 'lead', id: 'tip', label: 'Anonymous tip: ' + tip.text });
+      this.setVoice(this.kase.sergeant.voice);
+      this.emit({ type: 'speaker', who: this.kase.sergeant.name, id: 'desk' });
+      line = "They've hung up. Make of that what you will. Who's next?";
+      this.turns('desk').push({ role: 'user', text: `(An anonymous caller rang in and said: "${tip.text}")` }, { role: 'assistant', text: line });
+      this.say(line);
+      return;
+    }
+    if (this.desks === 1) line = "Pike here. Who's next? And press 9, or just tell me, when you know who did it.";
+    else if (!this.leads.size && elapsed >= 240000 && !this.nudged) { this.nudged = true; line = "Pike again. Tough one, this. Want a nudge? Just say hint. Or tell me who's next."; }
+    else line = BACK_AT_DESK[Math.floor(this.o.now() / 1000) % BACK_AT_DESK.length];
     this.turns('desk').push({ role: 'user', text: '(The detective is back on the line with you after a call.)' }, { role: 'assistant', text: line });
     this.say(line);
+  }
+
+  private pickTip() {
+    return (this.kase.tips ?? []).find((t) => !this.leads.has(t.forLead));
   }
 
   private async startAccusation() {

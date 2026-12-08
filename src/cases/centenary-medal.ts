@@ -6,11 +6,7 @@ export const centenaryMedal: Case = {
   title: 'The Centenary Medal',
   sergeant: { name: 'Sergeant Pike', voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Kore', lang: 'en-GB' } },
   briefing:
-    "Detective, Pike here. Tonight's case: Hollowmere Rowing Club's hundredth birthday dinner. " +
-    "The club's treasure, a 1928 Olympic gold medal, sat in a locked glass case in the trophy room. It was there at eight. At twenty-five to nine it was gone. " +
-    "The case was opened with a key, not forced. And it was bucketing down with rain from ten past eight. " +
-    "Press 1 for Peggy Thorne, the club secretary. Press 2 for Sir Rupert Vane, the club president. Press 3 for Danny Okafor, the rowing coach. " +
-    "0 for me, 9 to name the thief. Or just tell me who you want.",
+    "Detective, Pike here. Somebody's pinched an Olympic gold medal, in the middle of pudding. Hollowmere Rowing Club's hundredth birthday dinner, tonight. It was in its locked case at eight. By twenty-five to nine, gone. And remember: it was bucketing down with rain from ten past eight. Peggy the club secretary, press 1. Sir Rupert the president, press 2. Danny the coach, press 3. Or just say a name.",
   deskFacts: [
     'Hollowmere Rowing Club is on the river at Hollowmere. Tonight, Friday, was the club\'s centenary dinner, about forty guests in the dining hall.',
     "The medal: Olympic gold, won in 1928 by the club's founder Walter Hollow. Insured for sixty thousand pounds. Kept in a locked glass case in the trophy room, off the main corridor.",
@@ -139,6 +135,10 @@ export const centenaryMedal: Case = {
     { id: 'cigar', who: 'peggy', label: 'Peggy smelled fresh cigar smoke outside the trophy room at about 8:20.', all: [['cigar', 'smoke'], ['trophy', 'corridor', 'door']] },
     { id: 'only', who: 'peggy', label: 'Sir Rupert is the only cigar smoker at the club.', all: [['rupert'], ['only'], ['cigar']] },
     { id: 'kingsmere', who: 'danny', label: "Danny's private call: rival club Kingsmere offered him a job.", all: [['kingsmere']] },
+  ],
+  tips: [
+    { forLead: 'cigar', text: "Never mind who this is. Ask Peggy Thorne what she noticed on her way to the ladies'. Smells can tell you a lot." },
+    { forLead: 'weather', text: "Never mind who this is. Ask Sir Rupert what the evening was like out on that terrace. Then look out of the window." },
   ],
   hints: [
     'It was pouring from ten past eight. Check everyone\'s story against the weather.',

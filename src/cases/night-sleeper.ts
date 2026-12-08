@@ -6,11 +6,7 @@ export const nightSleeper: Case = {
   title: 'The Night Sleeper',
   sergeant: { name: 'Sergeant Pike', voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Kore', lang: 'en-GB' } },
   briefing:
-    "Detective, Pike here. Tonight's case: the overnight sleeper train from London to Fort William. " +
-    "Lady Ottoline Marsh left her emerald brooch on the dressing table in Room 7 at five to one and went to the lounge car. When she came back at quarter to two, it was gone. " +
-    "The rooms lock themselves, and the steward's master key wasn't used. " +
-    "Press 1 for Julian Marsh, Lady Ottoline's nephew in Room 8. Press 2 for Fergus McRae, the steward. Press 3 for Harriet Quill, a novelist in Room 9. " +
-    "0 for me, 9 to name the thief.",
+    "Detective, Pike here. A twenty-five thousand pound emerald brooch has vanished on the overnight sleeper to Fort William. Lady Ottoline left it in Room 7 at five to one. By quarter to two it was gone, and nobody used the master key. Her nephew Julian, in the room next door, press 1. Fergus the steward, press 2. Harriet Quill, a crime novelist, press 3. Or just say a name.",
   deskFacts: [
     'The Caledonian sleeper, London Euston to Fort William, last night. Lady Ottoline Marsh, seventy-eight, had Room 7. Her nephew Julian had Room 8, next door.',
     'Rooms 7 and 8 are a family pair with a connecting door between them. It has a bolt on each side. Lady Ottoline bolted her side before dinner, she says.',
@@ -142,6 +138,10 @@ export const nightSleeper: Case = {
     { id: 'gown', who: 'julian', label: "Julian's dressing gown is blue silk.", all: [['blue'], ['silk']] },
     { id: 'nap', who: 'fergus', label: 'The steward was napping in Room 12 when the brooch went.', all: [['nap', 'asleep', 'doze', 'kip', 'sleep'], ['12', 'twelve']] },
     { id: 'notebook', who: 'harriet', label: "Harriet's notebook plots a jewel theft on a sleeper train. For her novel, she says.", all: [['novel', 'book'], ['theft', 'jewel', 'stolen']] },
+  ],
+  tips: [
+    { forLead: 'seen', text: "Don't ask who I am. Ask the novelist in Room 9 if she peeked into the corridor in the night. Writers are nosy." },
+    { forLead: 'gown', text: "Don't ask who I am. Ask what Julian Marsh wears at night. Then think about that thread." },
   ],
   hints: [
     'Nobody used the master key. Think about that connecting door, and who was on the other side of it.',

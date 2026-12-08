@@ -6,11 +6,7 @@ export const sabotagedSponge: Case = {
   title: 'The Sabotaged Sponge',
   sergeant: { name: 'Sergeant Pike', voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Kore', lang: 'en-GB' } },
   briefing:
-    "Detective, Sergeant Pike here. Glad you called. Today's case: Little Wexford village show. " +
-    "Edna Bramble's Victoria sponge, twelve times champion, was perfect at noon. At judging it was ruined, and the judge spat it out. " +
-    "Between twelve and half past one the cake tent was locked for lunch. Three people could have got in. " +
-    "Press 1 for the Reverend Tobias Finch, the organiser. Press 2 for Priya Lal, Edna's rival baker. Press 3 for Gerald Bramble, Edna's husband. " +
-    "Press 0 to come back to me, and 9 when you're ready to name the culprit. Or just tell me who you want.",
+    "Detective! Pike here, and we've got a saboteur. Edna Bramble's Victoria sponge, twelve times champion at the Little Wexford village show, was perfect at noon. By judging it was ruined. Three people could have got into that cake tent over lunch. The vicar, press 1. Edna's rival baker, Priya, press 2. Or Edna's husband, Gerald, press 3. Or just tell me who to call.",
   deskFacts: [
     'The show is the Little Wexford village show, on the green, this Saturday.',
     "Edna Bramble has won Best Victoria Sponge twelve years running. A thirteenth win makes her the show's Patron for life, which means organising it every summer from now on.",
@@ -154,6 +150,10 @@ export const sabotagedSponge: Case = {
     { id: 'seen', who: 'priya', label: 'Priya saw Gerald behind the cake tent at about five to one, with a chip-van bag.', all: [['gerald'], ['tent', 'bag']] },
     { id: 'vicar', who: 'finch', label: 'The vicar sneaked back into the tent at 12:40 for a slice of cake.', all: [['12:40', 'twelve-forty', 'twelve forty', 'twenty to one', 'went back', 'popped back', 'pop back', 'sneak', 'nipped back'], ['cake', 'slice', 'walnut', 'tent']] },
     { id: 'flap', who: 'finch', label: 'The back flap of the cake tent was unlaced at 12:40.', all: [['flap'], ['unlaced', 'undone', 'open', 'flapping', 'loose']] },
+  ],
+  tips: [
+    { forLead: 'seen', text: "You didn't hear this from me. Ask Priya Lal which way she walked to the dog show. And what she saw on the way." },
+    { forLead: 'salt', text: "You didn't hear this from me. Ask Gerald Bramble what he thinks happened to that cake. Listen to every word." },
   ],
   hints: [
     "Remember: only we know it was salt. Listen for anyone who says it.",

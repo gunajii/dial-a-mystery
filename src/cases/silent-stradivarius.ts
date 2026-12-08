@@ -6,10 +6,7 @@ export const silentStradivarius: Case = {
   title: 'The Silent Stradivarius',
   sergeant: { name: 'Sergeant Pike', voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Kore', lang: 'en-GB' } },
   briefing:
-    "Detective, Pike here. Today's case: Pemberton Conservatoire of Music. Their prize possession, a violin made by Stradivari in 1720, sits in a locked glass cabinet in the principal's study. " +
-    "It was there at three o'clock this afternoon. At four, the cabinet was open and the violin was gone, case and all. The cabinet was opened with its own key. " +
-    "Press 1 for Ada Kowalski, the strings professor. Press 2 for Toby Lindqvist, a final-year violin student. Press 3 for Clive Hartley, the school secretary. " +
-    "0 for me, 9 to name the thief.",
+    "Detective, Pike here. Someone's walked off with a two-million-pound Stradivarius. Pemberton music college, this afternoon: in its glass cabinet at three, gone by four, and opened with its own key. Ada Kowalski, the violin professor, press 1. Toby, the student who says he was practising all afternoon, press 2. Clive, the school secretary, press 3. Or just say a name.",
   deskFacts: [
     'Pemberton Conservatoire is a music college for adult students. Today, Tuesday, the principal was away at a concert in London.',
     "The violin: a Stradivarius from 1720, worth about two million pounds, kept in its own black case inside a locked glass cabinet in the principal's study.",
@@ -138,6 +135,10 @@ export const silentStradivarius: Case = {
     { id: 'office', who: 'ada', label: 'The school office was empty at about 3:20.', all: [['office'], ['empty', 'nobody', 'no one', 'light was off', 'dark']] },
     { id: 'betting', who: 'clive', label: 'Clive was at the betting shop from 3:05 to 3:40, not in the office.', all: [['betting', 'bookie', 'horse', 'kempton']] },
     { id: 'seen', who: 'clive', label: "Clive saw Toby leaving the principal's study at 3:40 with a violin case.", all: [['toby'], ['study', 'violin case']] },
+  ],
+  tips: [
+    { forLead: 'scales', text: "Who I am doesn't matter. Ask Professor Kowalski what she heard from the practice rooms. She hears every wrong note. And every missing one." },
+    { forLead: 'seen', text: "Who I am doesn't matter. Ask Clive Hartley where he really was this afternoon, and who he passed on his way back." },
   ],
   hints: [
     'Someone has an alibi you can hear. Ask what people heard in the practice-room corridor.',

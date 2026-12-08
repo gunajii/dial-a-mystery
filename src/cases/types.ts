@@ -45,6 +45,8 @@ export interface Case {
     /** The sergeant's wrap-up after the verdict (read, not generated). */
     reveal: string;
   };
+  /** An anonymous caller rings in once per call, a few minutes in, pointing at a lead not yet found. */
+  tips?: { forLead: string; text: string }[];
   hints: string[];       // what the sergeant can nudge with, in order, if the detective asks for help
   /** Clues that light up on the live case board when a character says them. `all` is a list of
    *  word groups; the line must contain at least one word from every group. */

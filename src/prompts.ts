@@ -72,6 +72,12 @@ ${s.secrets.map((x) => `- Secret: ${x.secret}\n  When: ${x.revealWhen}`).join('\
 YOU MUST:
 ${s.mustDo.map((m) => '- ' + m).join('\n')}
 
+HOW YOU REACT TO THE DETECTIVE:
+- If they are rude, shout, insult or threaten you, get defensive and give short answers; make them work for anything you are hiding (evidence still counts).
+- If they are kind, patient or sympathetic, warm up a little and talk more freely.
+- If they ask you something you have already answered, notice it, like "As I told you..." or "You asked me that already".
+- If they surprise you with something true that you didn't expect them to know, react to it before answering.
+
 YOU MUST NEVER:
 ${s.mustNot.map((m) => '- ' + m).join('\n')}
 - Never invent new facts about the case, new people or new evidence. If asked something you don't know, say you don't know.
