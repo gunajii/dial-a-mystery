@@ -182,7 +182,8 @@ test('server: signed requests only, and a call over a real websocket', async () 
     ws.send(JSON.stringify({ type: 'dtmf', digit: '9' }));
     await until(() => got.some((m) => m.type === 'text' && /Who did it/.test(m.token)));
     ws.send(JSON.stringify({ type: 'prompt', voicePrompt: 'Gerald, he said salt', last: true }));
-    await until(() => got.some((m) => m.type === 'text' && /Case closed/.test(m.token)));
+    // No suspect was called, so there is no proof yet: the right name only earns "a hunch".
+    await until(() => got.some((m) => m.type === 'text' && /hunch won't stand up/.test(m.token)));
     ws.close();
     const v = JSON.parse(readFileSync(join(dataDir, 'verdicts.jsonl'), 'utf8').trim());
     assert.equal(v.correct, true);
@@ -375,4 +376,52 @@ test('server: a browser call gets its own live board', async () => {
     assert.match(text, /Detective, Sergeant Pike here/, 'the briefing shows on the board');
     ws.close(); await reader.cancel();
   } finally { server.close(); }
+});
+
+test('routing: requests move the call, questions and mentions do not', async () => {
+  const cases: [mode: 'desk' | 'gerald', said: string, expect: string][] = [
+    ['desk', 'Put me through to Gerald', 'gerald'],
+    ['desk', 'Gerald please', 'gerald'],
+    ['desk', 'Okay, the vicar', 'finch'],
+    ['desk', 'Can I talk to Priya Lal?', 'priya'],
+    ['desk', "Let's try Mr Bramble", 'gerald'],
+    ['desk', 'What did Priya say?', 'desk'],
+    ['desk', 'Did Gerald have a key?', 'desk'],
+    ['desk', 'Gerald?', 'desk'],
+    ['desk', 'Tell me about the vicar', 'desk'],
+    ['desk', 'Who should I accuse?', 'desk'],
+    ['desk', 'I know who did it', 'accuse'],
+    ['desk', "I'd like to make an arrest", 'accuse'],
+    ['gerald', 'Can I speak to you about Priya?', 'gerald'],
+    ['gerald', 'Did you see the vicar?', 'gerald'],
+    ['gerald', "That's all you saw?", 'gerald'],
+    ['gerald', 'Priya says she saw you. Call her a liar?', 'gerald'],
+    ['gerald', 'Thanks, put me through to Priya', 'priya'],
+    ['gerald', "That's all, thanks", 'desk'],
+    ['gerald', 'Back to the sergeant please', 'desk'],
+    ['gerald', 'Goodbye.', 'desk'],
+  ];
+  const quiet = { name: 'quiet', async *stream() { yield { type: 'text' as const, text: 'Mm.' }; } };
+  for (const [mode, said, expect] of cases) {
+    const { s } = session({ llm: quiet });
+    if (mode === 'gerald') await s.handle({ type: 'dtmf', digit: '3' });
+    await s.handle({ type: 'prompt', voicePrompt: said, last: true });
+    const where = s.mode === 'accuse' ? 'accuse' : s.mode === 'desk' ? 'desk' : s.current?.id;
+    assert.equal(where, expect, `"${said}" from ${mode}`);
+  }
+});
+
+test('guessing proofs from the briefing earns no stars for proof', async () => {
+  const c2 = CASES.find((c) => c.id === 'centenary-medal')!;
+  const out: Outgoing[] = [];
+  const s = new CallSession({ kase: c2, llm: fakeLlm(), baseUrl: 'https://x.test', send: (m) => out.push(m), setTimer: () => {} });
+  await s.handle({ type: 'dtmf', digit: '9' });
+  await s.handle({ type: 'charge-test' as 'error', description: '' });
+  // talk straight to the accusation with the briefing's clue (rain) and a guess (cigar)
+  const culprit = c2.suspects.find((x) => x.id === c2.solution.culprit)!;
+  (s as unknown as { charge: (a: string, r: string) => Promise<void> }).charge(culprit.id, 'It was raining and he smokes cigars');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(s.verdict?.correct, true);
+  assert.deepEqual(s.verdict?.proofs, [], 'nothing was uncovered on this call');
+  assert.equal(s.verdict?.stars, 1);
 });

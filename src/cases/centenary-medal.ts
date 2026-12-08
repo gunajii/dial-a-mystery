@@ -9,7 +9,7 @@ export const centenaryMedal: Case = {
     "Detective, Pike here. Tonight's case: Hollowmere Rowing Club's hundredth birthday dinner. " +
     "The club's treasure, a 1928 Olympic gold medal, sat in a locked glass case in the trophy room. It was there at eight. At twenty-five to nine it was gone. " +
     "The case was opened with a key, not forced. And it was bucketing down with rain from ten past eight. " +
-    "Press 1 for Peggy Thorne, the club secretary. Press 2 for Danny Okafor, the rowing coach. Press 3 for Sir Rupert Vane, the club president. " +
+    "Press 1 for Peggy Thorne, the club secretary. Press 2 for Sir Rupert Vane, the club president. Press 3 for Danny Okafor, the rowing coach. " +
     "0 for me, 9 to name the thief. Or just tell me who you want.",
   deskFacts: [
     'Hollowmere Rowing Club is on the river at Hollowmere. Tonight, Friday, was the club\'s centenary dinner, about forty guests in the dining hall.',
@@ -54,40 +54,10 @@ export const centenaryMedal: Case = {
       mustNot: ['Never accuse anyone. You report what you saw, smelled and heard.', 'Never claim you saw who was in the trophy room. You did not see anyone.'],
     },
     {
-      id: 'danny',
-      name: 'Danny Okafor',
-      short: 'Danny',
-      aka: ['Danny', 'Daniel', 'Okafor', 'Mr Okafor', 'the coach', 'two', '2'],
-      role: 'the club\'s young rowing coach',
-      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Puck', lang: 'en-GB' },
-      goodbye: 'Cheers. Bye.',
-      fillers: ['Hmm...', 'Well...', 'Er...', 'Ah...'],
-      greeting: 'Yeah, Danny speaking. Look, I know how it looks, me coming back soaked. But I didn\'t touch that medal.',
-      personality: 'Twenty-eight, Londoner, energetic and blunt. Nervous and a bit defensive tonight, talks fast, says "look" and "honestly".',
-      knowledge: [
-        'I have coached the club\'s crews for three years. I love this club, honestly.',
-        'At about five past eight I went out to my car in the car park to take a phone call in private. It was still dry then.',
-        'About ten past eight it started chucking it down. I sat in the car on the phone until about twenty-five past, then ran back across the car park and got completely soaked.',
-        'The car park is round the side of the clubhouse. From my car I could not see the terrace or the trophy room.',
-        'The phone call was with Kingsmere Rowing Club, our big rivals. They have offered me their head coach job. I have not told anyone here yet.',
-        'I know the spare key to the medal case hangs in the steward\'s pantry. Everyone does.',
-      ],
-      story: 'I went out to my car to take a phone call, a private one. I was in the car the whole time. I got wet running back.',
-      secrets: [
-        {
-          secret: 'The call was Kingsmere, the rival club, offering me their head coach job.',
-          revealWhen:
-            'Refuse to say who the call was with at first; say it was private and personal. If the detective presses you twice, or points out it makes you look guilty, give in, admit it was Kingsmere offering you a job, and beg them not to tell the committee before you do. Say they can check your phone log.',
-        },
-      ],
-      mustDo: ['Be visibly nervous and evasive about the phone call until you confess it. You are a red herring: you look guilty but are innocent.'],
-      mustNot: ['Never claim you saw anything at the terrace or trophy room. You could not see them from the car park.', 'Never accuse anyone.'],
-    },
-    {
       id: 'rupert',
       name: 'Sir Rupert Vane',
       short: 'Rupert Vane',
-      aka: ['Rupert', 'Sir Rupert', 'Vane', 'the president', 'three', '3'],
+      aka: ['Rupert', 'Sir Rupert', 'Vane', 'the president', 'two', '2'],
       role: 'the club president, from an old local family',
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Orus', lang: 'en-GB' },
       goodbye: 'Good night. Don\'t call again.',
@@ -121,12 +91,42 @@ export const centenaryMedal: Case = {
         'Never mention your debts, the collector or the spare key unless confessing.',
       ],
     },
+    {
+      id: 'danny',
+      name: 'Danny Okafor',
+      short: 'Danny',
+      aka: ['Danny', 'Daniel', 'Okafor', 'Mr Okafor', 'the coach', 'three', '3'],
+      role: 'the club\'s young rowing coach',
+      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Puck', lang: 'en-GB' },
+      goodbye: 'Cheers. Bye.',
+      fillers: ['Hmm...', 'Well...', 'Er...', 'Ah...'],
+      greeting: 'Yeah, Danny speaking. Look, I know how it looks, me coming back soaked. But I didn\'t touch that medal.',
+      personality: 'Twenty-eight, Londoner, energetic and blunt. Nervous and a bit defensive tonight, talks fast, says "look" and "honestly".',
+      knowledge: [
+        'I have coached the club\'s crews for three years. I love this club, honestly.',
+        'At about five past eight I went out to my car in the car park to take a phone call in private. It was still dry then.',
+        'About ten past eight it started chucking it down. I sat in the car on the phone until about twenty-five past, then ran back across the car park and got completely soaked.',
+        'The car park is round the side of the clubhouse. From my car I could not see the terrace or the trophy room.',
+        'The phone call was with Kingsmere Rowing Club, our big rivals. They have offered me their head coach job. I have not told anyone here yet.',
+        'I know the spare key to the medal case hangs in the steward\'s pantry. Everyone does.',
+      ],
+      story: 'I went out to my car to take a phone call, a private one. I was in the car the whole time. I got wet running back.',
+      secrets: [
+        {
+          secret: 'The call was Kingsmere, the rival club, offering me their head coach job.',
+          revealWhen:
+            'Refuse to say who the call was with at first; say it was private and personal. If the detective presses you twice, or points out it makes you look guilty, give in, admit it was Kingsmere offering you a job, and beg them not to tell the committee before you do. Say they can check your phone log.',
+        },
+      ],
+      mustDo: ['Be visibly nervous and evasive about the phone call until you confess it. You are a red herring: you look guilty but are innocent.'],
+      mustNot: ['Never claim you saw anything at the terrace or trophy room. You could not see them from the car park.', 'Never accuse anyone.'],
+    },
   ],
   solution: {
     culprit: 'rupert',
     proofs: [
-      { id: 'weather', summary: 'Sir Rupert described a clear, starry night on the terrace at 8:15, but a heavy downpour started at 8:10. His alibi is a lie.', keywords: ['rain', 'raining', 'weather', 'stars', 'clear night', 'downpour', 'dry'] },
-      { id: 'cigar', summary: 'Peggy smelled fresh cigar smoke outside the trophy room at about 8:20, and Sir Rupert was the only cigar smoker; he had just bought a cigar.', keywords: ['cigar', 'smoke', 'smell'] },
+      { id: 'weather', summary: 'Sir Rupert described a clear, starry night on the terrace at 8:15, but a heavy downpour started at 8:10. His alibi is a lie.', keywords: ['rain', 'raining', 'weather', 'stars', 'clear night', 'downpour', 'dry'], needs: ['weather'] },
+      { id: 'cigar', summary: 'Peggy smelled fresh cigar smoke outside the trophy room at about 8:20, and Sir Rupert was the only cigar smoker; he had just bought a cigar.', keywords: ['cigar', 'smoke', 'smell'], needs: ['cigar', 'only'] },
     ],
     motive: 'His family estate is mortgaged and the bank is calling in the loan; a collector offered forty thousand pounds for the medal.',
     reveal:

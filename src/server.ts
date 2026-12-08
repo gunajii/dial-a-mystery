@@ -23,7 +23,7 @@ export interface AppOpts {
   /** For calling from the web page (Twilio Voice JS SDK). */
   browser?: { accountSid: string; apiKeySid: string; apiKeySecret: string; appSid: string };
   phoneNumber?: string;
-  limits?: { perCallerPerDay: number; callsPerDay: number; maxCallMinutes: number };
+  limits?: { perCallerPerDay: number; callsPerDay: number; maxCallMinutes: number; minutesPerDay?: number };
 }
 
 function readBody(req: IncomingMessage) {
@@ -40,8 +40,21 @@ export function makeApp(o: AppOpts) {
   const wsUrl = base.replace(/^http/, 'ws') + '/relay';
   const dataDir = o.dataDir ?? join(ROOT, 'data');
   const sessions = new Set<CallSession>();
-  const limits = o.limits ?? { perCallerPerDay: 6, callsPerDay: 60, maxCallMinutes: 15 };
+  const limits = o.limits ?? { perCallerPerDay: 4, callsPerDay: 25, maxCallMinutes: 12, minutesPerDay: 60 };
   const limiter = new Limiter(limits.perCallerPerDay, limits.callsPerDay);
+  // The phone credit is small (about 300 minutes in all), so cap the minutes used per day too.
+  let minutesDay = '', minutesUsed = 0;
+  const today = () => new Date().toISOString().slice(0, 10);
+  const minutesLeft = () => { if (minutesDay !== today()) { minutesDay = today(); minutesUsed = 0; } return (limits.minutesPerDay ?? Infinity) - minutesUsed; };
+  const addMinutes = (m: number) => { minutesLeft(); minutesUsed += m; };
+  const CLOSED = 'The station is closed for today, detective. Please call again tomorrow for a new case.';
+  const clientIp = (req: IncomingMessage) => {
+    const h = req.headers;
+    // Behind Render's proxy: trust the proxy-set headers, and the last X-Forwarded-For hop, never the first (callers can forge it).
+    const xff = String(h['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    return String(h['cf-connecting-ip'] ?? h['true-client-ip'] ?? xff[xff.length - 1] ?? req.socket.remoteAddress ?? '?');
+  };
+  const mask = (n?: string) => (n ? String(n).replace(/\d(?=\d{4})/g, '•') : '?');
 
   // Live case boards for browser calls: the page listens by id (the caller's browser identity).
   const BOARD_ID = /^detective-[a-z0-9]{6,12}$/;
@@ -91,8 +104,8 @@ export function makeApp(o: AppOpts) {
       if (req.method === 'GET' && url.pathname === '/api/today') return send(res, 200, 'application/json', JSON.stringify(todayStats()));
       if (req.method === 'POST' && url.pathname === '/api/token') {
         if (!o.browser) return send(res, 404, 'application/json', JSON.stringify({ error: 'Browser calling is not set up.' }));
-        const ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '?').split(',')[0].trim();
-        const ok = limiter.take('web:' + ip);
+        if (minutesLeft() <= 0) return send(res, 429, 'application/json', JSON.stringify({ error: CLOSED }));
+        const ok = limiter.take('web:' + clientIp(req));
         if (!ok.ok) return send(res, 429, 'application/json', JSON.stringify({ error: ok.reason }));
         const identity = 'detective-' + Math.random().toString(36).slice(2, 10);
         const token = voiceToken({ ...o.browser, identity, ttlSec: 1200 });
@@ -103,6 +116,8 @@ export function makeApp(o: AppOpts) {
         const id = url.searchParams.get('id') ?? '';
         if (!BOARD_ID.test(id) || !boards.has(id)) return send(res, 404, 'text/plain', 'no such board');
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+        res.flushHeaders();
+        res.write(': connected\n\n'); // send something now, or the browser waits for the first event
         const b = board(id);
         for (const e of b.events) res.write(`data: ${JSON.stringify(e)}\n\n`);
         b.listeners.add(res);
@@ -118,13 +133,14 @@ export function makeApp(o: AppOpts) {
           return send(res, 403, 'text/plain', 'forbidden');
         }
         if (url.pathname === '/voice') {
+          if (minutesLeft() <= 0) return send(res, 200, 'text/xml', `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Polly.Amy-Neural">${xml(CLOSED)}</Say><Hangup/></Response>`);
           // Browser calls already passed the limiter when they got their token.
           if (!String(params.From ?? '').startsWith('client:')) {
             const ok = limiter.take('tel:' + (params.From ?? '?'));
             if (!ok.ok) return send(res, 200, 'text/xml', `<?xml version="1.0" encoding="UTF-8"?><Response><Say voice="Polly.Amy-Neural">${xml(ok.reason)}</Say><Hangup/></Response>`);
           }
           const c = caseFor(new Date(), o.caseOverride ?? url.searchParams.get('case') ?? undefined);
-          log('call', params.CallSid, 'from', params.From, 'case', c.id);
+          log('call', params.CallSid, 'from', mask(params.From), 'case', c.id);
           const from = String(params.From ?? '');
           const boardId = from.startsWith('client:') && BOARD_ID.test(from.slice(7)) ? from.slice(7) : undefined;
           return send(res, 200, 'text/xml', answerTwiml(c, { wsUrl, actionUrl: base + '/after', caseId: c.id, board: boardId }));
@@ -185,7 +201,11 @@ export function makeApp(o: AppOpts) {
         if (!session) pending.push(msg);
         else session.handle(msg);
       });
-      ws.on('close', () => { if (session) sessions.delete(session); });
+      const opened = Date.now();
+      ws.on('close', () => {
+        if (session) sessions.delete(session);
+        if (session) addMinutes(Math.ceil((Date.now() - opened) / 60000));
+      });
     });
   });
 
@@ -205,4 +225,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     : undefined;
   const { server } = makeApp({ llm, publicUrl: e.PUBLIC_URL ?? `http://localhost:${port}`, authToken: e.TWILIO_AUTH_TOKEN, caseOverride: e.CASE, browser, phoneNumber: e.PHONE_NUMBER });
   server.listen(port, () => console.log(`Dial-a-Mystery on :${port} using ${llm.name}`));
+  if (!e.TWILIO_AUTH_TOKEN) console.warn('WARNING: TWILIO_AUTH_TOKEN is not set, so requests are not checked against Twilio signatures. Set it before going public.');
 }

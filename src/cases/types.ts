@@ -38,8 +38,9 @@ export interface Case {
   suspects: Suspect[];
   solution: {
     culprit: string;     // suspect id
-    /** Ways a detective can prove it. Naming the culprit plus at least one of these is a full solve. */
-    proofs: { id: string; summary: string; keywords: string[] }[];
+    /** Ways a detective can prove it. Naming the culprit plus at least one of these is a full solve.
+     *  `needs`: lead ids; a proof only counts if one of them came up in this call, so you can't win by guessing. */
+    proofs: { id: string; summary: string; keywords: string[]; needs: string[] }[];
     motive: string;
     /** The sergeant's wrap-up after the verdict (read, not generated). */
     reveal: string;

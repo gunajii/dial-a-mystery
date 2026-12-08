@@ -4,7 +4,7 @@ Track: **Track 2, Voice-First NPC.** Every claim below is checked against the co
 Fill in before submitting: `PHONE NUMBER`, `VIDEO LINK`.
 
 **Name:** Dial-a-Mystery
-**Tagline:** A new detective case every day, solved over the phone. Interrogate the suspects, catch the lie, name the culprit.
+**Tagline:** A different detective case every day, solved over the phone. Interrogate the suspects, catch the lie, name the culprit.
 
 ---
 
@@ -22,21 +22,22 @@ The best detective stories are mostly conversations: a nervous vicar, a husband 
 - **Pike has been listening in.** Press 0 or say "back to the sergeant" to ask what someone said, or ask for a hint.
 - **Name the culprit.** Press 9 and say who did it and why. Pike judges your reasoning against the case's proofs: three stars for a quick solve with proof, one star for "a hunch won't stand up in court", and the full story either way.
 - **A live case board in the browser.** Call from the web page and you see who's on the line, live captions, and a "new lead" card the moment a suspect lets something slip. At the end you get a spoiler-free result to share, Wordle style.
-- **A new case every day.** Four cases so far, rotating at midnight UTC: a sabotaged cake at a village show, a medal stolen at a rowing club's centenary dinner, a brooch taken on an overnight sleeper train, and a Stradivarius that vanished from a music college while its thief was "practising scales".
+- **A different case each day.** Four cases so far, rotating at midnight UTC, with more on the way: a sabotaged cake at a village show, a medal stolen at a rowing club's centenary dinner, a brooch taken on an overnight sleeper train, and a Stradivarius that vanished from a music college while its thief was "practising scales".
 
 ## How we built it
-- **Twilio Conversation Relay** handles speech recognition (Deepgram), text-to-speech (Google Chirp 3 HD voices), barge-in and keypad presses. Our Node server answers the call with TwiML and speaks Conversation Relay's WebSocket protocol: `prompt`, `interrupt` and `dtmf` in; streamed `text` tokens, `play` and `language` out.
+- **Twilio Conversation Relay** handles speech recognition (Deepgram), text-to-speech (Google Chirp 3 HD voices), barge-in and keypad presses. Every call opens by saying the cast is AI. Our Node server answers the call with TwiML and speaks Conversation Relay's WebSocket protocol: `prompt`, `interrupt` and `dtmf` in; streamed `text` tokens, `play` and `language` out.
 - **One call, many voices.** To "put you through", the server plays a British double ring with `play`, switches the TTS voice mid-call with a `language` message, and hands the conversation to a different character, all without dropping the call.
 - **Characters that keep secrets.** Each case is hand-written as data: what each character knows, the story they tell first, their secrets and exactly when they give them up, and the slip they must make. A character's prompt contains only their own file, so innocent suspects can't leak the solution; an automated test checks that.
 - **Phone-speed turn-taking.** Plain-words moves ("put me through to Priya", "thanks, bye", "I know who did it") are recognised in code and happen instantly, with no model round trip, and they never forget to actually transfer the call. Everything else streams from Gemini token by token into speech. If the model is slow to start, a second request races the first, and after 1.5 seconds the character says a short "Hmm..." so the line is never dead. When the caller talks over a character, the reply stops and the character remembers only what was actually heard.
-- **Graceful when things go wrong.** A silent caller is checked on, then gently hung up on. A model error becomes "sorry, the line crackled, say that again?". Calls are capped at 15 minutes, with per-caller and daily limits.
+- **Graceful when things go wrong.** A silent caller is checked on, then gently hung up on. A model error becomes "sorry, the line crackled, say that again?". Calls are capped at 12 minutes, with per-caller, daily-call and daily-minute limits so the free credit lasts through judging.
 - **Calling from a browser.** The page uses the Twilio Voice JavaScript SDK with access tokens from our server, so anyone in any country can play without dialling a US number. Each browser call gets a private live board over server-sent events.
 - **Secure by default.** Every webhook and the WebSocket upgrade are checked against Twilio's request signature.
-- **Tests.** 22 automated tests, including whole calls over a real WebSocket against the real server code, the routing, the live board, Twilio signatures and access tokens (checked against Twilio's own library). A browser harness plays full cases against the real model.
+- **Tests.** 24 automated tests, including whole calls over a real WebSocket against the real server code, the routing, the live board, Twilio signatures and access tokens (checked against Twilio's own library). A browser harness plays full cases against the real model.
 
 ## Challenges we ran into
 - **Latency on a free model tier.** Response times swung between under one and six seconds. Hedged requests and in-character fillers keep the conversation flowing, and routing simple moves in code removed the model from the slowest turns entirely.
 - **Characters that forget to hang up.** Early on, a suspect would say "goodbye" but not actually transfer the call, so the next question went to the wrong person. Recognising transfers in code fixed it for good.
+- **Players who guess instead of investigate.** In testing, naming the culprit with a clue from the briefing scored full marks without a single call. Now a proof only counts if its evidence actually came up on that call, and the culprit isn't always suspect number three.
 - **Fair puzzles with a generative cast.** A model will happily invent a clue or blurt out a secret. Strict per-character knowledge, explicit reveal conditions and a culprit who only cracks under two proofs keep each case solvable and fair.
 - **Words that give the game away.** Our first case was titled "The Salted Sponge", which told every suspect the secret. It's "The Sabotaged Sponge" now.
 

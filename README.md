@@ -1,6 +1,6 @@
 # Dial-a-Mystery
 
-**A new detective case every day, solved over the phone.**
+**A different detective case every day, solved over the phone.**
 
 You call the station. Sergeant Pike briefs you on today's case and puts you through to the suspects. Each one picks up in their own voice, with their own story, secrets and lies. Catch the slip, break the alibi, then tell Pike who did it and what gave them away.
 
@@ -37,14 +37,14 @@ Caller ──► Twilio number / browser (Voice JS SDK)
 - **A live case board.** Calling from the web page, you see who is on the line, live captions, and a "new lead" card the moment a suspect lets something slip. When you name the culprit you get your stars and a spoiler-free result to share. (Server-sent events, one private board per call.)
 - **Graceful on the phone.** A silent caller is checked on ("Still there, detective?") and hung up on politely after a minute. Model errors get an in-character "the line crackled, say that again".
 - **Interruptions.** When the caller talks over a character, the reply stops and the character's memory keeps only what the caller actually heard.
-- **Protected credit.** Twilio signatures are checked on every webhook and on the WebSocket. Calls are capped at 15 minutes, with per-caller and daily limits.
+- **Protected credit.** Twilio signatures are checked on every webhook and on the WebSocket. Calls are capped at 12 minutes, with per-caller, daily-call and daily-minute limits.
 
 ## Run it
 Needs Node 22+ and a [Gemini API key](https://aistudio.google.com) (the free tier works).
 
 ```bash
 npm install
-npm test                        # 22 tests: full calls over a real WebSocket, routing, the live board, signatures, tokens
+npm test                        # 24 tests: full calls over a real WebSocket, routing, the live board, signatures, tokens
 npm run sim -- --fake           # play case 1 by typing, with a scripted stand-in for the model
 GEMINI_API_KEY=... npm run sim  # play by typing against the real model
 ```

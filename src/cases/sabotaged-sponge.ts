@@ -139,9 +139,9 @@ export const sabotagedSponge: Case = {
   solution: {
     culprit: 'gerald',
     proofs: [
-      { id: 'salt', summary: 'Gerald mentioned salt, though only the police knew the cake was ruined with salt.', keywords: ['salt'] },
-      { id: 'seen', summary: 'Priya saw Gerald coming away from the back of the cake tent around 12:55 with a chip-van paper bag, which breaks his beer-tent alibi.', keywords: ['saw him', 'seen', 'paper bag', 'behind the tent', 'beer tent', 'alibi', 'lied'] },
-      { id: 'flap', summary: 'The back flap was unlaced (the Reverend saw it at 12:40), so someone got in without the key; Gerald was seen at the back of the tent.', keywords: ['flap', 'unlaced'] },
+      { id: 'salt', summary: 'Gerald mentioned salt, though only the police knew the cake was ruined with salt.', keywords: ['salt'], needs: ['salt'] },
+      { id: 'seen', summary: 'Priya saw Gerald coming away from the back of the cake tent around 12:55 with a chip-van paper bag, which breaks his beer-tent alibi.', keywords: ['saw him', 'seen', 'paper bag', 'behind the tent', 'beer tent', 'alibi', 'lied'], needs: ['seen'] },
+      { id: 'flap', summary: 'The back flap was unlaced (the Reverend saw it at 12:40), so someone got in without the key; Gerald was seen at the back of the tent.', keywords: ['flap', 'unlaced'], needs: ['flap'] },
     ],
     motive: "A thirteenth win would make Edna the show's Patron for life, and Gerald had secretly booked their anniversary cruise for next summer.",
     reveal:

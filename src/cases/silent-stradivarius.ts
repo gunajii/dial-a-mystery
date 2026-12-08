@@ -8,7 +8,7 @@ export const silentStradivarius: Case = {
   briefing:
     "Detective, Pike here. Today's case: Pemberton Conservatoire of Music. Their prize possession, a violin made by Stradivari in 1720, sits in a locked glass cabinet in the principal's study. " +
     "It was there at three o'clock this afternoon. At four, the cabinet was open and the violin was gone, case and all. The cabinet was opened with its own key. " +
-    "Press 1 for Ada Kowalski, the strings professor. Press 2 for Clive Hartley, the school secretary. Press 3 for Toby Lindqvist, a final-year violin student. " +
+    "Press 1 for Ada Kowalski, the strings professor. Press 2 for Toby Lindqvist, a final-year violin student. Press 3 for Clive Hartley, the school secretary. " +
     "0 for me, 9 to name the thief.",
   deskFacts: [
     'Pemberton Conservatoire is a music college for adult students. Today, Tuesday, the principal was away at a concert in London.',
@@ -50,42 +50,10 @@ export const silentStradivarius: Case = {
       mustNot: ['Never accuse anyone directly. You report what you heard, and what it means musically.'],
     },
     {
-      id: 'clive',
-      name: 'Clive Hartley',
-      short: 'Clive',
-      aka: ['Clive', 'Hartley', 'Mr Hartley', 'the secretary', 'secretary', 'two', '2'],
-      role: 'the school secretary, who looks after the office where the key hangs',
-      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Algieba', lang: 'en-GB' },
-      greeting: "Clive Hartley, school office. Oh lord. It's about the violin, isn't it.",
-      goodbye: 'Bye now.',
-      fillers: ['Er...', 'Well...', 'Um...'],
-      personality: 'Fifty, anxious, kind, a fusspot about paperwork. Talks too much when nervous, says "oh lord" and "to be fair".',
-      knowledge: [
-        'I am the school secretary. The cabinet key hangs on a hook in my office. I am supposed to be in the office all afternoon.',
-        'At about five past three I slipped out to the betting shop on the high street to put ten pounds on a horse in the 3:15 at Kempton. I stayed to watch the race and came back at about twenty to four. My horse lost.',
-        'Coming back at about twenty to four, I passed Toby Lindqvist in the corridor right outside the principal\'s study, walking quickly away from it with a violin case. He said "Just nipping to the loo" and hurried off.',
-        "I didn't check the key when I got back. It was on its hook at four when the deputy asked.",
-      ],
-      story: 'I was in the office all afternoon, doing the term reports. I only popped out for a minute to the post room.',
-      secrets: [
-        {
-          secret: 'I was out at the betting shop from about five past three until twenty to four. The office was empty.',
-          revealWhen:
-            'Keep the "in the office all afternoon" story at first. If the detective presses, says someone saw the office empty, or asks you to be honest, admit the betting shop with embarrassment and beg them not to tell the principal.',
-        },
-        {
-          secret: 'At about twenty to four I saw Toby walking quickly away from the principal\'s study with a violin case.',
-          revealWhen: 'Tell the detective if they ask whether you saw anyone, or anything about Toby, or what you saw when you got back.',
-        },
-      ],
-      mustDo: [],
-      mustNot: ['Never accuse anyone. You report what you saw.', 'Never claim you saw Toby go into the study or open the cabinet. You did not.'],
-    },
-    {
       id: 'toby',
       name: 'Toby Lindqvist',
       short: 'Toby',
-      aka: ['Toby', 'Lindqvist', 'Mr Lindqvist', 'the student', 'three', '3'],
+      aka: ['Toby', 'Lindqvist', 'Mr Lindqvist', 'the student', 'two', '2'],
       role: 'a final-year violin student',
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Zubenelgenubi', lang: 'en-GB' },
       greeting: "Toby speaking. Is this about the Strad? I can't believe it. That violin is the reason I came to Pemberton.",
@@ -119,12 +87,44 @@ export const silentStradivarius: Case = {
       ],
       mustNot: ['Never confess unless the condition in your secrets is met.', 'Never mention the recording on your phone, the key or the organ loft unless confessing.'],
     },
+    {
+      id: 'clive',
+      name: 'Clive Hartley',
+      short: 'Clive',
+      aka: ['Clive', 'Hartley', 'Mr Hartley', 'the secretary', 'secretary', 'three', '3'],
+      role: 'the school secretary, who looks after the office where the key hangs',
+      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Algieba', lang: 'en-GB' },
+      greeting: "Clive Hartley, school office. Oh lord. It's about the violin, isn't it.",
+      goodbye: 'Bye now.',
+      fillers: ['Er...', 'Well...', 'Um...'],
+      personality: 'Fifty, anxious, kind, a fusspot about paperwork. Talks too much when nervous, says "oh lord" and "to be fair".',
+      knowledge: [
+        'I am the school secretary. The cabinet key hangs on a hook in my office. I am supposed to be in the office all afternoon.',
+        'At about five past three I slipped out to the betting shop on the high street to put ten pounds on a horse in the 3:15 at Kempton. I stayed to watch the race and came back at about twenty to four. My horse lost.',
+        'Coming back at about twenty to four, I passed Toby Lindqvist in the corridor right outside the principal\'s study, walking quickly away from it with a violin case. He said "Just nipping to the loo" and hurried off.',
+        "I didn't check the key when I got back. It was on its hook at four when the deputy asked.",
+      ],
+      story: 'I was in the office all afternoon, doing the term reports. I only popped out for a minute to the post room.',
+      secrets: [
+        {
+          secret: 'I was out at the betting shop from about five past three until twenty to four. The office was empty.',
+          revealWhen:
+            'Keep the "in the office all afternoon" story at first. If the detective presses, says someone saw the office empty, or asks you to be honest, admit the betting shop with embarrassment and beg them not to tell the principal.',
+        },
+        {
+          secret: 'At about twenty to four I saw Toby walking quickly away from the principal\'s study with a violin case.',
+          revealWhen: 'Tell the detective if they ask whether you saw anyone, or anything about Toby, or what you saw when you got back.',
+        },
+      ],
+      mustDo: [],
+      mustNot: ['Never accuse anyone. You report what you saw.', 'Never claim you saw Toby go into the study or open the cabinet. You did not.'],
+    },
   ],
   solution: {
     culprit: 'toby',
     proofs: [
-      { id: 'scales', summary: "Ada heard flawless, identical B-flat minor scales from Room 4 twice, which Toby has never been able to play: it was a recording, so his alibi is false.", keywords: ['scale', 'recording', 'perfect', 'identical', 'b flat', 'b-flat', 'fumble'] },
-      { id: 'seen', summary: "Clive saw Toby walking away from the principal's study at about 3:40 with a violin case, when Toby claims he was in Room 4.", keywords: ['clive', 'saw him', 'seen', 'corridor', 'violin case', 'study'] },
+      { id: 'scales', summary: "Ada heard flawless, identical B-flat minor scales from Room 4 twice, which Toby has never been able to play: it was a recording, so his alibi is false.", keywords: ['scale', 'recording', 'perfect', 'identical', 'b flat', 'b-flat', 'fumble'], needs: ['scales', 'recording'] },
+      { id: 'seen', summary: "Clive saw Toby walking away from the principal's study at about 3:40 with a violin case, when Toby claims he was in Room 4.", keywords: ['clive', 'saw him', 'seen', 'corridor', 'violin case', 'study'], needs: ['seen'] },
     ],
     motive: 'He wanted to record his Berlin orchestra academy audition, due at midnight, on the Stradivarius.',
     reveal:

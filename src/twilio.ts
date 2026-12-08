@@ -16,6 +16,9 @@ export function validSignature(authToken: string, signature: string | undefined,
 
 export const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
+/** Said first on every call: callers should know the cast is AI. */
+export const DISCLOSURE = 'Dial-a-Mystery, a detective game with an AI cast. ';
+
 /** The TwiML that answers a call: hand it to Conversation Relay with the sergeant's voice and the briefing. */
 export function answerTwiml(c: Case, o: { wsUrl: string; actionUrl: string; caseId?: string; board?: string }) {
   const v = c.sergeant.voice;
@@ -23,7 +26,7 @@ export function answerTwiml(c: Case, o: { wsUrl: string; actionUrl: string; case
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Connect action="${xml(o.actionUrl)}">
-    <ConversationRelay url="${xml(o.wsUrl)}" welcomeGreeting="${xml(c.briefing)}" welcomeGreetingInterruptible="dtmf"
+    <ConversationRelay url="${xml(o.wsUrl)}" welcomeGreeting="${xml(DISCLOSURE + c.briefing)}" welcomeGreetingInterruptible="any"
       ttsLanguage="${v.lang ?? 'en-GB'}" transcriptionLanguage="en-US" ttsProvider="${v.provider}" voice="${xml(v.voice)}"
       transcriptionProvider="Deepgram" interruptible="any" dtmfDetection="true" hints="${xml(hints)}">
       <Language code="${v.lang ?? 'en-GB'}" ttsProvider="${v.provider}" voice="${xml(v.voice)}" />

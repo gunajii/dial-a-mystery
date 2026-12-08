@@ -9,7 +9,7 @@ export const nightSleeper: Case = {
     "Detective, Pike here. Tonight's case: the overnight sleeper train from London to Fort William. " +
     "Lady Ottoline Marsh left her emerald brooch on the dressing table in Room 7 at five to one and went to the lounge car. When she came back at quarter to two, it was gone. " +
     "The rooms lock themselves, and the steward's master key wasn't used. " +
-    "Press 1 for Fergus McRae, the steward. Press 2 for Harriet Quill, a novelist in Room 9. Press 3 for Julian Marsh, Lady Ottoline's nephew in Room 8. " +
+    "Press 1 for Julian Marsh, Lady Ottoline's nephew in Room 8. Press 2 for Fergus McRae, the steward. Press 3 for Harriet Quill, a novelist in Room 9. " +
     "0 for me, 9 to name the thief.",
   deskFacts: [
     'The Caledonian sleeper, London Euston to Fort William, last night. Lady Ottoline Marsh, seventy-eight, had Room 7. Her nephew Julian had Room 8, next door.',
@@ -22,73 +22,10 @@ export const nightSleeper: Case = {
   ],
   suspects: [
     {
-      id: 'fergus',
-      name: 'Fergus McRae',
-      short: 'Fergus',
-      aka: ['Fergus', 'McRae', 'Mr McRae', 'the steward', 'steward', 'one', '1'],
-      role: 'the sleeper car steward, with the master key',
-      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Algenib', lang: 'en-GB' },
-      greeting: "Fergus McRae, steward on coach F. Aye, it's about the brooch, is it? Terrible thing. Twenty-two years on the sleepers and I've never lost a thing.",
-      goodbye: 'Right you are. Cheerio.',
-      fillers: ['Och...', 'Well...', 'Hmm...'],
-      personality: 'Glaswegian, fifties, cheerful and chatty, proud of his job. Says "aye" and "och". Gets defensive and over-explains when his duties are questioned.',
-      knowledge: [
-        'I am the steward for coach F, which has rooms 1 to 14. I have the only master key card. I did not use it on Room 7 last night; the log will show that.',
-        "Rooms 7 and 8 have a connecting door for families, bolted on both sides. I don't touch those bolts unless a family asks.",
-        'When I turned down Mr Julian Marsh\'s bed in Room 8 at about eleven, I hung his dressing gown on the hook. A blue silk one, very fancy, with his initials on it.',
-        'Ms Quill in Room 9 rang for a cup of tea at about half twelve. She was scribbling away in a notebook, wide awake.',
-        'At about five past one I went into the empty Room 12 and had a wee nap on the bunk. I woke when the train jolted to a stop at twenty past one, and went back to my post at the end of the coach at about twenty-five to two.',
-        "From my post I can see the whole corridor. When I got back, it was empty.",
-      ],
-      story: 'I was at my post at the end of the corridor all night, keeping an eye on things. Nobody went in or out of Room 7.',
-      secrets: [
-        {
-          secret: 'I was asleep in the empty Room 12 from about five past one until the jolt at twenty past, and not back at my post until about twenty-five to two.',
-          revealWhen:
-            'Stick to "at my post all night" at first. If the detective presses you, for example asks how you could see the corridor all night, whether you ever left your post, or what you were doing when the train stopped, give in, admit the nap with embarrassment, and beg them not to tell the company.',
-        },
-      ],
-      mustDo: ["If asked about Mr Marsh's dressing gown, or what he was wearing, say it is blue silk with his initials."],
-      mustNot: ['Never accuse anyone.', 'Never claim you saw anyone in the corridor between one and half past one. You were asleep.'],
-    },
-    {
-      id: 'harriet',
-      name: 'Harriet Quill',
-      short: 'Harriet Quill',
-      aka: ['Harriet', 'Quill', 'Ms Quill', 'Miss Quill', 'Mrs Quill', 'the novelist', 'the writer', 'two', '2'],
-      role: 'a crime novelist travelling in Room 9',
-      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Despina', lang: 'en-GB' },
-      greeting: "Harriet Quill. Oh, how thrilling, a real detective. Ask me anything, I've written eleven of these and never been in one.",
-      goodbye: 'Toodle-oo, detective. Do catch them.',
-      fillers: ['Ooh...', 'Well...', 'Hmm...'],
-      personality: 'Fifty-five, witty, theatrical crime novelist, delighted to be involved. Notices details, a bit nosy, talks in vivid little phrases. Honest.',
-      knowledge: [
-        'I write crime novels. I am writing one set on a sleeper train, which is why I am on it. I couldn\'t sleep and was writing in my notebook most of the night.',
-        'My notebook has a plan for a jewel theft on a sleeper train in it. It is for the book. I know how that looks.',
-        "At about ten past one I heard footsteps going past my door, so I peeked out. I saw a young man in a blue silk dressing gown walking back down the corridor from the direction of the lounge car. He let himself into Room 8, very quietly. Then the corridor was empty.",
-        'At twenty past one the train lurched to a stop and the announcement said it was a signal failure.',
-        "I did not see the steward in the corridor when I peeked out at ten past one. His little seat at the end was empty.",
-      ],
-      story: 'I was in Room 9 all night, writing. I couldn\'t sleep. I had a cup of tea from the steward at about half past twelve.',
-      secrets: [
-        {
-          secret: 'At about ten past one I saw a young man in a blue silk dressing gown come back from the lounge-car end of the corridor and go into Room 8.',
-          revealWhen:
-            'You do not think it matters at first. Tell the detective as soon as they ask whether you saw or heard anything or anyone in the night, or whether you left your room.',
-        },
-        {
-          secret: 'My notebook plots a jewel theft on a sleeper train, for my novel.',
-          revealWhen: 'If asked what you were writing, tell them, laugh about how bad it looks, and offer to show the notebook.',
-        },
-      ],
-      mustDo: ['If asked about the steward, say his seat at the end of the corridor was empty when you peeked out at ten past one.'],
-      mustNot: ['Never accuse anyone. You report what you saw.', 'Never claim to have seen anyone go into Room 7. You did not.'],
-    },
-    {
       id: 'julian',
       name: 'Julian Marsh',
       short: 'Julian',
-      aka: ['Julian', 'Mr Marsh', 'Marsh', 'the nephew', 'nephew', 'three', '3'],
+      aka: ['Julian', 'Mr Marsh', 'Marsh', 'the nephew', 'nephew', 'one', '1'],
       role: "Lady Ottoline's nephew, in Room 8 next door",
       voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Iapetus', lang: 'en-GB' },
       greeting: 'Julian Marsh. Look, I want Aunt Ottie\'s brooch found as much as anyone. What do you need?',
@@ -123,12 +60,75 @@ export const nightSleeper: Case = {
       ],
       mustNot: ['Never confess unless the condition in your secrets is met.', 'Never mention your debt or the bolt unless confessing.'],
     },
+    {
+      id: 'fergus',
+      name: 'Fergus McRae',
+      short: 'Fergus',
+      aka: ['Fergus', 'McRae', 'Mr McRae', 'the steward', 'steward', 'two', '2'],
+      role: 'the sleeper car steward, with the master key',
+      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Algenib', lang: 'en-GB' },
+      greeting: "Fergus McRae, steward on coach F. Aye, it's about the brooch, is it? Terrible thing. Twenty-two years on the sleepers and I've never lost a thing.",
+      goodbye: 'Right you are. Cheerio.',
+      fillers: ['Och...', 'Well...', 'Hmm...'],
+      personality: 'Glaswegian, fifties, cheerful and chatty, proud of his job. Says "aye" and "och". Gets defensive and over-explains when his duties are questioned.',
+      knowledge: [
+        'I am the steward for coach F, which has rooms 1 to 14. I have the only master key card. I did not use it on Room 7 last night; the log will show that.',
+        "Rooms 7 and 8 have a connecting door for families, bolted on both sides. I don't touch those bolts unless a family asks.",
+        'When I turned down Mr Julian Marsh\'s bed in Room 8 at about eleven, I hung his dressing gown on the hook. A blue silk one, very fancy, with his initials on it.',
+        'Ms Quill in Room 9 rang for a cup of tea at about half twelve. She was scribbling away in a notebook, wide awake.',
+        'At about five past one I went into the empty Room 12 and had a wee nap on the bunk. I woke when the train jolted to a stop at twenty past one, and went back to my post at the end of the coach at about twenty-five to two.',
+        "From my post I can see the whole corridor. When I got back, it was empty.",
+      ],
+      story: 'I was at my post at the end of the corridor all night, keeping an eye on things. Nobody went in or out of Room 7.',
+      secrets: [
+        {
+          secret: 'I was asleep in the empty Room 12 from about five past one until the jolt at twenty past, and not back at my post until about twenty-five to two.',
+          revealWhen:
+            'Stick to "at my post all night" at first. If the detective presses you, for example asks how you could see the corridor all night, whether you ever left your post, or what you were doing when the train stopped, give in, admit the nap with embarrassment, and beg them not to tell the company.',
+        },
+      ],
+      mustDo: ["If asked about Mr Marsh's dressing gown, or what he was wearing, say it is blue silk with his initials."],
+      mustNot: ['Never accuse anyone.', 'Never claim you saw anyone in the corridor between one and half past one. You were asleep.'],
+    },
+    {
+      id: 'harriet',
+      name: 'Harriet Quill',
+      short: 'Harriet Quill',
+      aka: ['Harriet', 'Quill', 'Ms Quill', 'Miss Quill', 'Mrs Quill', 'the novelist', 'the writer', 'three', '3'],
+      role: 'a crime novelist travelling in Room 9',
+      voice: { provider: 'Google', voice: 'en-GB-Chirp3-HD-Despina', lang: 'en-GB' },
+      greeting: "Harriet Quill. Oh, how thrilling, a real detective. Ask me anything, I've written eleven of these and never been in one.",
+      goodbye: 'Toodle-oo, detective. Do catch them.',
+      fillers: ['Ooh...', 'Well...', 'Hmm...'],
+      personality: 'Fifty-five, witty, theatrical crime novelist, delighted to be involved. Notices details, a bit nosy, talks in vivid little phrases. Honest.',
+      knowledge: [
+        'I write crime novels. I am writing one set on a sleeper train, which is why I am on it. I couldn\'t sleep and was writing in my notebook most of the night.',
+        'My notebook has a plan for a jewel theft on a sleeper train in it. It is for the book. I know how that looks.',
+        "At about ten past one I heard footsteps going past my door, so I peeked out. I saw a young man in a blue silk dressing gown walking back down the corridor from the direction of the lounge car. He let himself into Room 8, very quietly. Then the corridor was empty.",
+        'At twenty past one the train lurched to a stop and the announcement said it was a signal failure.',
+        "I did not see the steward in the corridor when I peeked out at ten past one. His little seat at the end was empty.",
+      ],
+      story: 'I was in Room 9 all night, writing. I couldn\'t sleep. I had a cup of tea from the steward at about half past twelve.',
+      secrets: [
+        {
+          secret: 'At about ten past one I saw a young man in a blue silk dressing gown come back from the lounge-car end of the corridor and go into Room 8.',
+          revealWhen:
+            'You do not think it matters at first. Tell the detective as soon as they ask whether you saw or heard anything or anyone in the night, or whether you left your room.',
+        },
+        {
+          secret: 'My notebook plots a jewel theft on a sleeper train, for my novel.',
+          revealWhen: 'If asked what you were writing, tell them, laugh about how bad it looks, and offer to show the notebook.',
+        },
+      ],
+      mustDo: ['If asked about the steward, say his seat at the end of the corridor was empty when you peeked out at ten past one.'],
+      mustNot: ['Never accuse anyone. You report what you saw.', 'Never claim to have seen anyone go into Room 7. You did not.'],
+    },
   ],
   solution: {
     culprit: 'julian',
     proofs: [
-      { id: 'seen', summary: 'Harriet saw a young man in a blue silk dressing gown come back from the lounge car and go into Room 8 at about 1:10, so Julian\'s "never left my room" story is false.', keywords: ['saw him', 'seen', 'corridor', 'harriet', 'room 8', 'left his room'] },
-      { id: 'thread', summary: "A blue silk thread was caught on Room 7's connecting-door bolt, and Julian's dressing gown is blue silk.", keywords: ['thread', 'silk', 'dressing gown', 'bolt'] },
+      { id: 'seen', summary: 'Harriet saw a young man in a blue silk dressing gown come back from the lounge car and go into Room 8 at about 1:10, so Julian\'s "never left my room" story is false.', keywords: ['saw him', 'seen', 'corridor', 'harriet', 'room 8', 'left his room'], needs: ['seen'] },
+      { id: 'thread', summary: "A blue silk thread was caught on Room 7's connecting-door bolt, and Julian's dressing gown is blue silk.", keywords: ['thread', 'silk', 'dressing gown', 'bolt'], needs: ['gown'] },
     ],
     motive: 'He owed a dangerous man thirty thousand pounds after a failed investment.',
     reveal:

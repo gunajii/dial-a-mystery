@@ -59,10 +59,14 @@ export interface SessionOpts {
 const DESK_FILLERS = ['Right...', 'Hmm...', 'Okay...'];
 const letters = (x: string) => x.toLowerCase().replace(/[^a-z]/g, '');
 const WORDS = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
-const TRANSFER = /\b(put me through|through to|speak to|speak with|talk to|talk with|connect me|get me|let me (speak|talk)|call|ring|phone|try)\b/;
-const BACK_TO_DESK = /\b(back to (the )?(sergeant|desk|station|pike)|put me back|take me back|(the )?sergeant|pike)\b/;
-const GOODBYE = /\b(goodbye|bye|that'?s all|that is all|no more questions|that'?s everything|i'?m done|hang up)\b/;
-const ARREST = /\b(make an arrest|i know who did it|i know who it was|ready to (name|accuse|make)|name the (culprit|thief))\b/;
+// Plain-words moves. Each pattern needs the request itself ("put me through to X"), not just a
+// mention, so "what did Priya say?" or "can I speak to you about Priya?" stay with the model.
+const ASK = "(?:put me (?:through|over) to|through to|(?:can|could|may) i (?:speak|talk) (?:to|with)|(?:let me |i(?:'d| would) like to |i want to |i need to )?(?:speak|talk) (?:to|with)|connect me (?:to|with)|get me|give me|(?:can|could) i have|switch (?:me )?to|transfer me to|(?:let's |i'll )?(?:call|ring|phone|try))";
+const TITLE = "(?:the |mr |mrs |ms |miss |sir |lady |professor |prof |reverend |rev |dr |doctor )?";
+const BACK_TO_DESK = /\b(back to (the )?(sergeant|desk|station|pike)|put me back|take me back|(speak|talk) (to|with) (the )?(sergeant|pike)|transfer me to (the )?(sergeant|pike))\b/;
+const GOODBYE = /\b(goodbye|good bye|bye|that'?s all|that is all|no more questions|that'?s everything|i'?m done|hang up|thanks for your time)\b/;
+const ARREST = /\b(make an arrest|i know who did it|i know who it was|i'?m ready to (name|accuse|make)|ready to (name|accuse|make an arrest)|name the (culprit|thief)|i (want|would like|'d like) to (accuse|arrest|make an arrest|name)|i accuse|let me (accuse|arrest))\b/;
+const QUESTION = /^\s*(what|did|why|how|who|when|where|is|was|were|does|do|has|have|had|which|should|would|could|can you tell)\b/;
 
 const BACK_AT_DESK = ["Pike here. Who's next, detective?", "Back with me. Who do you want next?", "Pike again. Where to now?"];
 
@@ -149,27 +153,42 @@ export class CallSession {
 
   /** Moves the caller asks for in plain words are handled here, before the model: it is faster
    *  (no model round trip) and never forgets to actually transfer the call. */
-  private mentioned(text: string, except?: Suspect) {
-    const w = WORDS(text);
-    return this.kase.suspects.find((s) => s !== except && [s.name.replace(/^the /i, ''), s.short, ...s.aka.filter((a) => !/^(\d|one|two|three|four)$/i.test(a))]
-      .some((n) => w.includes(` ${n.toLowerCase().replace(/^the /, '')} `)));
+  private names(s: Suspect) {
+    return [s.name.replace(/^the /i, ''), s.short, ...s.aka.filter((a) => !/^(\d|one|two|three|four)$/i.test(a))]
+      .map((n) => n.toLowerCase().replace(/^the /, '').replace(/[^a-z0-9' ]+/g, ' ').trim());
+  }
+
+  /** "put me through to Gerald", "Priya please", "the vicar" -> that suspect. */
+  private asksFor(text: string, except: Suspect | null, allowBare: boolean) {
+    const w = WORDS(text).trim();
+    const raw = text.trim();
+    for (const s of this.kase.suspects) {
+      if (s === except) continue;
+      for (const n of this.names(s)) {
+        const name = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`\\b${ASK} ${TITLE}${name}\\b`).test(w)) return s;
+        if (allowBare && !QUESTION.test(w) && !raw.endsWith('?') &&
+            new RegExp(`^(?:(?:ok(?:ay)?|right|thanks|thank you|now|next|great|cool)\\s+)*${TITLE}${name}(?:\\s+(?:please|next|now|then|thanks))*$`).test(w)) return s;
+      }
+    }
+    return undefined;
   }
 
   private route(text: string): (() => Promise<void> | void) | null {
     const w = WORDS(text);
-    if (ARREST.test(w) || (this.mode === 'desk' && /\b(accuse|arrest)\b/.test(w))) return () => this.startAccusation();
+    const isQuestion = text.trim().endsWith('?') || QUESTION.test(w);
+    if (ARREST.test(w) && !(isQuestion && !/\bi know who\b/.test(w))) return () => this.startAccusation();
     if (this.mode === 'desk') {
-      const s = this.mentioned(text);
-      if (s && (TRANSFER.test(w) || w.trim().split(' ').length <= 4)) return () => this.connect(s.id);
-      return null;
+      const s = this.asksFor(text, null, true);
+      return s ? () => this.connect(s.id) : null;
     }
     if (this.mode === 'suspect' && this.current) {
       const cur = this.current;
-      const other = this.mentioned(text, cur);
       const bye = () => { const g = cur.goodbye ?? 'Goodbye, detective.'; this.turns(cur.id).push({ role: 'assistant', text: g }); this.heard(cur).push(`${cur.name}: ${g}`); this.say(g); };
-      if (other && TRANSFER.test(w)) return () => { bye(); return this.connect(other.id, true); };
-      if (BACK_TO_DESK.test(w) && (TRANSFER.test(w) || /\b(back|return)\b/.test(w))) return () => { bye(); return this.toDesk(); };
-      if (GOODBYE.test(w) && w.trim().split(' ').length <= 8) return () => { bye(); return this.toDesk(); };
+      const other = this.asksFor(text, cur, false);
+      if (other) return () => { bye(); return this.connect(other.id, true); };
+      if (BACK_TO_DESK.test(w)) return () => { bye(); return this.toDesk(); };
+      if (GOODBYE.test(w) && !text.trim().endsWith('?') && w.trim().split(' ').length <= 8) return () => { bye(); return this.toDesk(); };
     }
     return null;
   }
@@ -412,15 +431,17 @@ export class CallSession {
   private async judge(reasoning: string) {
     const valid = new Set(this.kase.solution.proofs.map((p) => p.id));
     const lower = reasoning.toLowerCase();
+    // A proof only counts if its evidence actually came up on this call: no winning by guesswork.
+    const uncovered = (id: string) => (this.kase.solution.proofs.find((p) => p.id === id)?.needs ?? []).some((l) => this.leads.has(l));
     const byWords = this.kase.solution.proofs.filter((p) => p.keywords.some((k) => lower.includes(k))).map((p) => p.id);
     try {
       const { text } = await complete(this.o.llm, { system: 'You return JSON only.', turns: [{ role: 'user', text: judgePrompt(this.kase, reasoning) }], json: true, maxTokens: 120 });
       const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
       const proofs = new Set<string>([...((j.proofs ?? []) as string[]).filter((p) => valid.has(p)), ...byWords]);
-      return { proofs: [...proofs], motive: !!j.motive };
+      return { proofs: [...proofs].filter(uncovered), motive: !!j.motive };
     } catch (e) {
       this.o.log('judge failed, using keywords', e);
-      return { proofs: byWords, motive: false };
+      return { proofs: byWords.filter(uncovered), motive: false };
     }
   }
 
@@ -429,6 +450,7 @@ export class CallSession {
     if (!s) return this.say("Which one? Say their name, or press their number.");
     this.mode = 'verdict';
     const correct = s.id === this.kase.solution.culprit;
+    this.o.send({ type: 'text', token: 'Right. Let me check that against the file... ', last: false });
     const { proofs, motive } = correct ? await this.judge(reasoning) : { proofs: [], motive: false };
     const minutes = this.minutes();
     const calls = [...this.timesCalled.values()].reduce((a, b) => a + b, 0);
